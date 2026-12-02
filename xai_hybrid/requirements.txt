@@ -1,0 +1,7 @@
+tensorflow==2.15.1     # Keras 2: loads the notebooks' .h5 files (Keras 3 / TF>=2.16 may not)
+numpy<2
+xgboost>=2.0,<3
+shap>=0.44
+scikit-learn
+matplotlib>=3.6
+h5py
