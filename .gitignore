@@ -3,3 +3,11 @@ data/
 xai_hybrid/outputs/
 xai_hybrid/artifacts/
 __pycache__/
+
+# unified pipeline (fix/unified-pipeline)
+weights/
+outputs/
+*.hdf5
+.ipynb_checkpoints/
+.venv/
+.cache/
