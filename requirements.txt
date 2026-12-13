@@ -1,0 +1,17 @@
+# Environment for the 4 pipeline notebooks, src/ and tests/ (Python 3.11).
+# Same TensorFlow / Keras 2 as xai_hybrid/requirements.txt, so saved models load in both places.
+#   py -3.11 -m venv .venv && .venv\Scripts\python -m pip install -r requirements.txt
+tensorflow==2.15.1
+numpy<2
+xgboost>=2,<3
+scikit-learn<1.6      # xgboost 2.x: XGBClassifier.save_model/load_model raise TypeError with scikit-learn>=1.6
+shap>=0.44
+scipy
+pandas
+matplotlib>=3.6
+h5py
+pillow
+nbformat
+nbclient
+nbconvert
+ipykernel
