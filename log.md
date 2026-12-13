@@ -70,3 +70,20 @@ Mỗi lần sửa code đều ghi vào đây: ngày, file, nội dung và lý do
 | `requirements.txt` | Ghim môi trường: `tensorflow==2.15.1`, `numpy<2`, `xgboost>=2,<3`, `scikit-learn<1.6`, shap, nbclient… |
 
 **Dữ liệu:** Mendeley chặn tải tự động (Cloudflare yêu cầu xác minh trình duyệt; bản zip trên S3 trả về 403), nên cần tải tay bằng trình duyệt.
+
+## 2026-12-13 — P3–P6: Viết lại 4 notebook (chưa chạy trên dữ liệu thật)
+
+Viết lại ngay tại file cũ (bản gốc còn trong tag `pre-fix-baseline`). Notebook chỉ còn các bước setup → data → build → train → evaluate → save; toàn bộ logic nằm ở `src/`.
+
+| Notebook | Nội dung mới |
+|---|---|
+| `CNN/alzheimer-detection-cnn (1).ipynb` | Cùng kiến trúc CNN gốc, dữ liệu chung, class weight, augmentation nhẹ, giữ epoch tốt nhất, lưu `weights/cnn.*` |
+| `Hybrid Learning/alzeihmer-cnn-with-xgboost-gnb-svm.ipynb` | Nạp `cnn.keras` đã train, trích lớp `features` (32 chiều), kiểm tra khớp ảnh-nhãn, XGBoost chọn tham số trên val, phép thử xáo nhãn, so CNN với CNN+XGBoost bằng McNemar, lưu `weights/xgb.json`. Giữ tên file cũ cho lịch sử; notebook này vốn không có GNB/SVM |
+| `Transfer Learning/alzheimer-resnet50.ipynb`, `alzeihmer-vgg.ipynb` | Giai đoạn 1 so sánh 128 với 224 px và head gốc với head gọn **trên tập val** (head train trên đặc trưng đã cache); kiểm tra mô hình đầy đủ cho kết quả bằng head trên cache; giai đoạn 2 fine-tune block cuối, chỉ giữ nếu val tốt hơn; test dùng một lần ở cuối; kiểm tra Grad-CAM lấy được gradient; kiểm tra nạp lại file. Chỉ giữ VGG16 (bản gốc: VGG16 đạt 0,927, VGG19 đạt 0,897) |
+
+**Kiểm thử (trên dữ liệu giả, `.cache/smoke/`):**
+- `python -m tests.smoke_test`: **11/11 đạt**. Các bài kiểm tra gồm: chia dữ liệu tái lập được; val/test không xáo; class weight đúng công thức; chia 255 đúng một lần; `imagenet_preprocess` bằng `preprocess_input` và đặc trưng của mô hình **trùng với cách dùng chuẩn của Keras `backbone(preprocess_input(x))`** cho cả ResNet50 và VGG16; gradient Grad-CAM khác 0 (4×4 với ResNet, 8×8 với VGG); head trên cache bằng mô hình đầy đủ; `evaluate()` bằng `predict()`; nạp `.keras`/`.h5` trong tiến trình mới; đặc trưng hybrid đúng 32 chiều, tất định và khớp nhãn; XGBoost lưu/nạp đúng; `preprocess_image()` của App cho input hợp lệ với CNN mới, `App/model.h5` vẫn nạp và dự đoán được, `App/` không đổi.
+- `python -m tests.run_notebooks --smoke`: cả 4 notebook chạy từ đầu đến cuối không lỗi; file notebook không bị ghi đè (md5 trước/sau trùng).
+- `python -m tests.xai_hybrid_compat --smoke`: notebook XAI của Tùng (**không sửa file**) chạy với mô hình mới, tự dò đúng lớp `features`, xác suất trùng notebook Hybrid (chênh lệch lớn nhất = 0).
+
+**Tốc độ đo trên máy (i5-1235U, chỉ CPU, batch 32, ảnh/giây):** CNN train 331; ResNet50 trích đặc trưng 53,5 (128 px) / 17,2 (224 px), fine-tune 33,9; VGG16 trích đặc trưng 19,4 / 6,2, fine-tune 16,6.
