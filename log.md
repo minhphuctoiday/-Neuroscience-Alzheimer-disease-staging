@@ -93,3 +93,29 @@ Viết lại ngay tại file cũ (bản gốc còn trong tag `pre-fix-baseline`)
 - Dữ liệu: Mendeley 10.17632/3r8hw8wmmk.1, tải tay rồi giải nén vào `data/raw/download/Alzheimer (Preprocessed Data)/` (git-ignored). Vì đã giải nén sẵn nên không còn file zip để đối chiếu SHA-256; thay vào đó đã kiểm tra: đúng 6.400 file, toàn bộ là JPEG xám (mode `L`) 128×128, số ảnh mỗi lớp khớp mô tả (896 / 64 / 3200 / 2240), **không có ảnh nào trùng nhau về byte** (kể cả giữa các lớp).
 - `python -m src.split_data --data-dir "data/raw/download/Alzheimer (Preprocessed Data)"` → `splits/split_seed42.csv` (6.400 dòng, có md5 từng ảnh) và `data/Splitted/`. Tạo lại CSV lần hai ra file giống hệt từng byte.
 - Số ảnh: train 5120 (717 / 51 / 2560 / 1792), val 640 (90 / 6 / 320 / 224), test 640 (89 / 7 / 320 / 224).
+
+## 2026-12-13 — Chạy thật lần 1 (CNN + Hybrid) và chọn cấu hình train CNN trên tập val
+
+**Lần chạy đầu** (augmentation bật, class weight balanced):
+- CNN học chưa tới: accuracy train 0,64, val_loss dao động 0,78–1,23, early stopping dừng ở epoch 31. Kết quả: val macro-F1 0,603, test accuracy 0,608.
+- Notebook Hybrid chạy đúng cơ chế:
+  - Đặc trưng shape `(5120, 32)`, các kiểm tra khớp ảnh-nhãn đều đạt.
+  - **Phép thử xáo nhãn:** val macro-F1 0,719 với nhãn thật so với 0,248 với nhãn xáo, chứng minh ảnh và nhãn khớp nhau (lỗi ④ đã hết).
+  - XGBoost tốt hơn CNN đứng riêng (McNemar p = 0,0007).
+- Bước kiểm tra chéo `evaluate()` bằng `predict()` đạt, nên phần đánh giá không sai; vấn đề nằm ở cách train.
+
+**So sánh cấu hình CNN, chỉ chấm điểm trên VAL** (tập test không dùng để chọn; file `outputs/ablation/cnn_ablation.json`):
+
+| Augmentation | Class weight | val macro-F1 | val acc | Epoch (tốt nhất) |
+|---|---|---|---|---|
+| có | balanced | 0,603 | 0,634 | 31 (21) |
+| **không** | **balanced** | **0,996** | **0,995** | 50 (47) |
+| không | sqrt | 0,990 | 0,988 | 38 (28) |
+| có | sqrt | 0,857 | 0,822 | 50 (50) |
+
+**Quyết định:**
+- `src/config.py`: thêm `AUGMENT = {"cnn": False, "finetune": False}`; tăng `EPOCHS["cnn"]` lên 80, vì epoch tốt nhất là 47/50 và early stopping vẫn quyết định thời điểm dừng.
+- Giai đoạn fine-tune của ResNet/VGG cũng tắt augmentation theo cùng bằng chứng; giai đoạn này vẫn chỉ được giữ nếu cải thiện kết quả trên val.
+- Notebook CNN, ResNet50 và VGG16 đọc `config.AUGMENT` thay vì luôn gọi `augment()`. Đã sinh lại 4 notebook và chạy smoke test.
+- Ghi kết quả này vào `docs/LIMITATIONS.md` như một **dấu hiệu gợi ý** về rò rỉ dữ liệu theo bệnh nhân (chưa phải bằng chứng).
+- Minh bạch: kết quả test của lần chạy đầu đã được in ra, nhưng **không dùng để chọn cấu hình**; việc chọn chỉ dựa vào val.

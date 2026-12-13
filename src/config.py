@@ -36,8 +36,12 @@ os.environ.setdefault("KERAS_HOME", str(REPO_ROOT / ".cache" / "keras"))
 SMOKE = os.environ.get("ALZ_SMOKE") == "1"  # 1 epoch on a tiny fake dataset: tests the code, not the model
 BATCH_SIZE = 32
 CLASS_WEIGHT_MODE = "balanced"  # "balanced" = n / (k * n_c); "sqrt" = its square root (gentler); "none"
+# Train-split augmentation, chosen on VALIDATION (CNN ablation, outputs/ablation/cnn_ablation.json, log.md):
+# val macro-F1 0.996 without augmentation vs 0.603 (balanced) / 0.857 (sqrt weights) with it. The fine-tuning stage
+# follows the same evidence; it is kept only if validation improves anyway.
+AUGMENT = {"cnn": False, "finetune": False}
 EPOCHS = {
-    "cnn": 1 if SMOKE else 50,
+    "cnn": 1 if SMOKE else 80,       # best epoch was 47/50 in the ablation: let early stopping decide
     "head": 2 if SMOKE else 60,      # stage 1: head only, on cached backbone features (seconds per epoch)
     "finetune": 1 if SMOKE else 15,  # stage 2: top backbone block unfrozen, with augmentation
 }

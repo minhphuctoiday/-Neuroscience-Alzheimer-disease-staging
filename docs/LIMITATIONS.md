@@ -14,6 +14,11 @@ Tài liệu này ghi lại những hạn chế khách quan, cần nêu trong bá
 **Hệ quả:**
 - Kết quả trên tập test có thể **cao hơn thực tế**, vì mô hình có thể đã "nhận ra người" thay vì nhận ra dấu hiệu bệnh.
 - Dấu hiệu nghi ngờ: trong các lần chạy của repo gốc, một CNN nhỏ train từ đầu đạt khoảng 99% trên tập test, cao hơn ResNet50 pretrain (khoảng 90%).
+- Dấu hiệu thứ hai, từ phép so sánh cấu hình CNN trên tập val (`log.md`, mục ngày 2026-12-13):
+  - Khi train **không** augmentation, CNN đạt macro-F1 **0,996** trên val.
+  - Khi thêm augmentation rất nhẹ (xoay ±10°, zoom 10%, dịch 5%), macro-F1 chỉ còn **0,603** (class weight balanced), hoặc **0,857** (class weight sqrt, vẫn đang tăng ở epoch 50).
+  - Một mô hình thực sự học dấu hiệu teo não thường không nhạy đến vậy với các biến đổi nhỏ như thế. Kết quả này phù hợp với giả thuyết mô hình dựa vào chi tiết pixel của các lát cắt gần giống nhau, có mặt ở cả train lẫn val/test.
+  - Đây là **dấu hiệu gợi ý, chưa phải bằng chứng**. Các giải thích khác vẫn có thể đúng: phép nội suy khi biến đổi ảnh làm mờ ảnh, CNN nhỏ, hoặc chưa đủ epoch.
 - Không thể khẳng định mô hình sẽ đạt kết quả tương tự trên **bệnh nhân mới**.
 
 **Cách trình bày trong báo cáo:**
