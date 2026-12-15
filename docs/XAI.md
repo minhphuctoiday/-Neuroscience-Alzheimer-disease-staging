@@ -63,7 +63,7 @@ Một số chi tiết:
 
 ## Cách đọc, và những điều KHÔNG được kết luận
 
-1. **Heatmap giải thích mô hình, không giải thích bệnh.** Vùng đỏ là vùng mô hình dùng để ra quyết định, không phải vị trí tổn thương.
+1. **Heatmap giải thích mô hình, không giải thích bệnh.** Vùng đỏ là vùng phương pháp *ước lượng* là mô hình dùng để ra quyết định, không phải vị trí tổn thương.
 2. **Rò rỉ theo bệnh nhân** (`docs/LIMITATIONS.md`): các lát cắt của cùng một người có thể nằm ở cả train lẫn test. Một heatmap trông hợp lý (ví dụ quanh não thất hay hồi hải mã) **không chứng minh** mô hình lập luận đúng về mặt lâm sàng. Mô hình có thể đang nhận ra "bộ não của người này".
 3. **Deletion có nhược điểm:** pixel đen bên trong não tạo ra ảnh "lạ" (ngoài phân phối). Đã đo: với ResNet50, xoá 2 % pixel rải rác là xác suất rơi từ 0,99 xuống 0,25. Vì vậy deletion gần như không phân biệt được các phương pháp ở đây. Insertion (từ ảnh mờ) ít bị ảnh hưởng hơn. Nên báo cáo **cả hai**, và không kết luận gì từ deletion khi nó không vượt baseline.
 4. **Bản đồ trung bình theo lớp** (section 6) chỉ có tính gợi ý: các lát cắt không được đăng ký (register) về cùng một không gian chuẩn.

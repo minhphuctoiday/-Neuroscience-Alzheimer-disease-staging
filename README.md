@@ -27,9 +27,10 @@ its *Model Performances* table holds the original authors' numbers.
 - **Explainability:** Grad-CAM / Grad-CAM++ for ResNet50 and VGG16, SHAP + Eigen-CAM for the hybrid model, all
   checked with the same faithfulness tests.
 - **Automated checks** in `tests/`.
+- **Streamlit app rewritten** (`App/`): it now runs the four pipeline models, on one or many images, with heatmaps
+  and a results dashboard (see *Streamlit app* below).
 - **Scope:** only the four notebooks above are part of the pipeline. The other notebooks (VGG19, MobileNetV2,
-  InceptionV3, DenseNet169, EfficientNetB0, VGG hybrid, `Machine Learning/`, `Comparison/`) and `App/` are
-  unchanged.
+  InceptionV3, DenseNet169, EfficientNetB0, VGG hybrid, `Machine Learning/`, `Comparison/`) are unchanged.
 - **Full list of fixes:** `log.md` (Vietnamese).
 
 #### Results (test set: 640 images, same split for every model)
@@ -53,7 +54,7 @@ its *Model Performances* table holds the original authors' numbers.
 | T07/T08 | [`xai_gradcam/gradcam_resnet50_vgg16.ipynb`](xai_gradcam/gradcam_resnet50_vgg16.ipynb) | **Use Grad-CAM.** It passes the model-randomization sanity check, and its map changes with the class being explained. Grad-CAM++ looks smoother but fails both: on these models it is close to the class-agnostic mean activation. Neither method significantly beats random regions of the same size on deletion/insertion |
 | T09 | [`xai_hybrid/hybrid_xai.ipynb`](xai_hybrid/hybrid_xai.ipynb) | SHAP-CAM and Eigen-CAM both beat random regions on insertion (Holm-corrected p < 1e-4), not on deletion |
 
-A heatmap shows what the **model** uses, not where the disease is. Methods, metrics and how to read them:
+A heatmap is an *estimate* of what the **model** uses, and it does not show where the disease is. Methods, metrics and how to read them:
 [`docs/XAI.md`](docs/XAI.md).
 
 #### Quick start
@@ -88,13 +89,38 @@ py -3.11 -m venv .venv
   [`docs/MODEL_CONTRACT.md`](docs/MODEL_CONTRACT.md).
 - **Opening the notebooks in Jupyter:** use the `.venv` kernel and run from inside the repository.
 
+#### Streamlit app
+
+The app needs the trained models in `weights/` and, for the dashboard, the saved results in `outputs/`. It runs in
+**its own environment**: Streamlit cannot be installed next to TensorFlow 2.15 in `.venv` without breaking
+TensorFlow (protobuf), so `App/requirements.txt` pins Streamlit 1.60.
+
+```bash
+py -3.11 -m venv .cache\app-venv
+.cache\app-venv\Scripts\python -m pip install -r App\requirements.txt
+.cache\app-venv\Scripts\streamlit run App\streamlit_app.py       # opens http://127.0.0.1:8501
+.cache\app-venv\Scripts\python -m tests.app_test                  # app checks (models, pages)
+```
+
+| Page | What it does |
+|---|---|
+| **Dự đoán** (predict) | One or many images (upload, or a random sample of the test set), any of the 4 models side by side. Per image: predicted class and probability for each model, ✓/✗ when the true class is known (from the file name, e.g. `mild_104.jpg`), agreement between models, CSV export. Colour or non-128 px images are converted to grey 128×128 the way the training pipeline reads images, and the app says so. |
+| **Vùng mô hình dựa vào** (heatmaps) | Grad-CAM for CNN, ResNet50 and VGG16, SHAP-CAM for CNN + XGBoost; optionally Grad-CAM++ and Eigen-CAM for comparison. Each map carries the result of the XAI checks (sanity check, class sensitivity, deletion/insertion), and one panel compares the maps of the 4 classes. |
+| **Kết quả sau train** (dashboard) | Test or validation metrics with 95% CI, per-class recall/precision/F1, confusion matrices, McNemar tests, training curves, how each configuration was chosen, XAI check tables. Read from `outputs/`, nothing is recomputed. |
+
+The heatmaps highlight the parts of the image that each method *estimates* the **model** uses. The estimate can be
+wrong: for ResNet50 and VGG16, hiding the highlighted regions did not change the prediction significantly more than
+hiding random regions. The heatmaps do not show the cause of the disease or where a lesion is, and the app says so
+on that page.
+
 #### New files and folders
 
 | Path | Content |
 |---|---|
 | `src/` | shared code: config, split, data loading, models, training, evaluation, hybrid features, XAI |
 | `splits/split_seed42.csv` | the common train/val/test split |
-| `tests/` | smoke tests, notebook runner, XAI tests |
+| `tests/` | smoke tests, notebook runner, XAI tests, app tests |
+| `App/` | Streamlit app: `streamlit_app.py` (pages), `app_core.py` (models, images, heatmaps, dashboard data), `charts.py`, `requirements.txt` (separate environment) |
 | `xai_gradcam/`, `xai_hybrid/` | XAI notebooks (T07/T08, T09) |
 | `docs/` | `MODEL_CONTRACT.md`, `LIMITATIONS.md`, `XAI.md` (in Vietnamese) |
 | `log.md` | change log: every code change, with the reason (in Vietnamese) |
@@ -106,7 +132,9 @@ py -3.11 -m venv .venv
   test. The scores above are probably optimistic, and the heatmaps may partly reflect "this person's brain" rather
   than the disease stage.
 - **Moderate Demented:** only 64 images in total (7 in the test set), so its per-class numbers are very uncertain.
-- **`App/`** is unchanged and still loads the original `App/model.h5`, not the models trained here.
+- **The app is a teaching tool, not a diagnostic one.** The models were trained on one preprocessed dataset; on
+  MRI from other scanners or other preprocessing their predictions are unreliable, even when they look confident.
+  The original `App/model.h5` is kept in the repo but no longer used.
 
 Details: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 

@@ -209,3 +209,57 @@ Chạy `python -m tests.run_notebooks cnn hybrid resnet50 vgg16`, exit code 0. T
   - *Data Preprocessing:* đây là pipeline cũ, đã được thay thế.
   - *AI Models Used:* chỉ 4 notebook được dựng lại.
   - *Model Performances:* đây là số liệu gốc, chưa được tái lập.
+
+## 2026-12-16 — Viết lại app Streamlit (`App/`)
+
+**Yêu cầu:** (1) test được một hoặc nhiều ảnh, (2) test nhiều mô hình, (3) một tab dashboard thông số sau train, (4) chế độ xem "nguyên nhân gây bệnh" bằng Grad-CAM, Grad-CAM++…
+
+**Vì sao viết lại thay vì sửa:** app cũ nạp `App/model.h5` (mô hình gốc, không rõ train bằng code nào), crash trên Streamlit ≥ 1.37 (`deprecation.showPyplotGlobalUse`), báo lỗi với ảnh RGB, và mô tả nhầm là ảnh siêu âm.
+
+**Về yêu cầu (4):** heatmap **không** chỉ ra nguyên nhân gây bệnh hay vị trí tổn thương, chỉ cho biết vùng ảnh làm thay đổi dự đoán của mô hình. Trang heatmap đặt cảnh báo này lên đầu, và gắn kết quả kiểm tra độ tin cậy (T07/T08/T09) dưới mỗi heatmap.
+
+**File:**
+- `App/app_core.py` (mới): toàn bộ logic, không import Streamlit nên test riêng được.
+  - Nạp 4 mô hình từ `weights/` bằng `src.xai.load_bundle` (kiểm tra thứ tự lớp và md5 của file chia dữ liệu).
+  - Đọc ảnh giống hệt pipeline (`tf.io.decode_image` + resize bilinear). Ảnh màu thì chuyển sang xám, ảnh khác 128×128 thì đổi kích thước, và ghi lại để app báo cho người dùng.
+  - Heatmap: Grad-CAM/Grad-CAM++ dùng lại `src/xai.py` (cùng mã T07/T08). CNN không có lớp `logits`, nên logits được tính lại từ đầu vào và trọng số của lớp `probs` (tránh gradient bị bão hoà khi p ≈ 1). CNN + XGBoost dùng SHAP-CAM (10 đặc trưng có |SHAP| lớn nhất) và Eigen-CAM như notebook T09 của Tùng.
+  - Đọc số liệu cho dashboard từ `outputs/` (metrics, dự đoán đã lưu, log train, bảng chọn cấu hình, kết quả XAI). Không tính lại gì.
+  - `method_reliability()`: nhãn độ tin cậy của từng phương pháp, lấy số đo trực tiếp từ `outputs/xai/gradcam/summary.csv` và `xai_hybrid/outputs/faithfulness.json`.
+- `App/charts.py` (mới): biểu đồ Altair.
+  - Độ lớn (xác suất, recall, ma trận nhầm lẫn) dùng một dải màu xanh từ nhạt đến đậm, có số trong từng ô.
+  - Đường train/val: xanh liền / cam đứt nét, có tên ở cuối đường.
+  - Heatmap trên ảnh: một sắc đỏ phủ lên ảnh xám, không dùng colormap cầu vồng.
+- `App/streamlit_app.py` (viết lại), 3 trang:
+  - **Dự đoán:** tải một hoặc nhiều ảnh, hoặc lấy ngẫu nhiên từ tập test. Chọn nhiều mô hình cùng lúc. Bảng mỗi ảnh có lớp dự đoán, xác suất, ✓/✗ khi biết nhãn thật (đọc từ tên file), mức đồng thuận giữa các mô hình, tải CSV. Bấm một dòng để xem chi tiết xác suất 4 lớp của từng mô hình.
+  - **Vùng mô hình dựa vào:** heatmap cho lớp dự đoán hoặc một lớp chọn tay. Có tuỳ chọn thêm phương pháp so sánh (Grad-CAM++, Eigen-CAM) và phần so sánh heatmap của cả 4 lớp.
+  - **Kết quả sau train:** chỉ số tổng trên test/val, khoảng tin cậy 95%, chỉ số theo lớp, ma trận nhầm lẫn, McNemar (Holm), đường loss/accuracy (đánh dấu lúc bắt đầu fine-tune và epoch được giữ), bảng chọn cấu hình, bảng độ tin cậy heatmap, lưu ý rò rỉ dữ liệu theo bệnh nhân.
+- `App/.streamlit/config.toml` (mới): giao diện sáng, chỉ mở trên `127.0.0.1`, không gửi thống kê sử dụng.
+- `App/requirements.txt`: ghi rõ phiên bản. App chạy trong môi trường riêng `.cache/app-venv` (git-ignored), không cài vào `.venv`.
+- `App/model.h5`: giữ nguyên, app mới không dùng.
+- `tests/app_test.py` (mới): 11 kiểm tra, chạy bằng môi trường của app.
+- `tests/smoke_test.py`: thay check "App contract, App untouched" (giờ chắc chắn fail vì `App/` đã đổi theo yêu cầu) bằng "App reads images like the pipeline": `app_core.prepare_image` phải cho đúng pixel như `load_split` và vừa đầu vào của CNN. Bỏ `import ast` không còn dùng.
+- `README.md`: mục "Streamlit app" (cách cài, chạy, 3 trang), dòng `App/` trong bảng file mới, sửa ý về `App/` ở phần *What changed* và *Limitations*.
+- `docs/LIMITATIONS.md` mục 5: app mới, ảnh từ nguồn khác không đáng tin, heatmap không phải nguyên nhân.
+
+**Sự cố môi trường đã xử lý:**
+- Cài Streamlit mới vào `.venv` sẽ nâng protobuf lên 7.x và làm hỏng TensorFlow 2.15. Vì vậy app dùng môi trường riêng với Streamlit 1.60, bản mới nhất cài được cùng protobuf < 5.
+- Với starlette 1.10, Streamlit 1.60 trả HTTP 500 cho mọi ảnh của `st.image`. Nguyên nhân: starlette 1.8 đổi cách gửi phản hồi trong middleware gzip, đã xem mã nguồn các bản 1.6 → 1.9. Cách xử lý: ghim `starlette<1.8` (đã test với 1.6.0).
+- `st.switch_page` gọi từ một nút làm mất các file đã tải lên. Thay bằng `st.page_link`, giữ được file như khi bấm menu.
+
+**Kiểm thử:**
+
+| Lệnh / cách chạy | Kết quả |
+|---|---|
+| `.cache/app-venv/Scripts/python -m tests.app_test` | 11/11 đạt. Pixel lệch 0 so với pipeline trên 32 ảnh test. Xác suất lệch tối đa so với dự đoán đã lưu: CNN 0, CNN + XGBoost 0, ResNet50 1,5e-12, VGG16 2,5e-12. Cả 3 trang chạy không lỗi (AppTest, gồm upload ảnh) |
+| `.venv/Scripts/python -m tests.smoke_test` | 11/11 đạt |
+| Chạy app thật, điều khiển bằng Edge headless (Playwright) | Upload 6 ảnh (5 ảnh test + 1 ảnh màu 200×180 không có nhãn), chọn dòng, mở trang heatmap đúng ảnh, bật phương pháp so sánh, so sánh 4 lớp, dashboard, quay lại trang heatmap vẫn giữ lựa chọn, chế độ lấy ảnh ngẫu nhiên + nút "Lấy bộ ảnh khác". Không có lỗi nào |
+
+Chưa commit.
+
+## 2026-12-16 — Sửa app: trang heatmap nhảy về ảnh đầu, mô tả heatmap nói quá
+
+- **Trang heatmap mất ảnh đang chọn sau khi ghé trang Dự đoán.** Trang Dự đoán ghi `focus_img` vào session mỗi lần chạy, nên trang heatmap bị ghi đè về ảnh đang hiện ở phần Chi tiết. (Kiểm thử ở mục trên chỉ đi qua trang Kết quả nên không thấy.) Sửa: số ảnh đi kèm chính link "Xem vùng ảnh mô hình dựa vào" (`?img=`), bấm menu thì giữ ảnh đã chọn. File: `App/streamlit_app.py`.
+- **Mô tả heatmap nói quá.** Bản cũ viết heatmap là "vùng làm thay đổi dự đoán của mô hình nhiều nhất" / "vùng mô hình dùng", trong khi deletion/insertion trên ResNet50 và VGG16 không hơn vùng ngẫu nhiên. Đổi thành "vùng mà phương pháp *ước lượng* là mô hình dùng", kèm lưu ý ước lượng có thể sai. File: `App/streamlit_app.py` (cảnh báo), `App/charts.py` (chú thích màu), `README.md` (2 chỗ), `docs/LIMITATIONS.md` mục 5, `docs/XAI.md` (mục lưu ý).
+- **Kiểm thử:** `tests/app_test.py` thêm 2 kiểm tra cho lỗi trên (giữ ảnh khi đi qua trang Dự đoán; link mở đúng ảnh), 11/11 đạt. Đã thử lại trên app thật bằng Edge headless, file đã tải lên không bị mất khi bấm link.
+
+Chưa commit.

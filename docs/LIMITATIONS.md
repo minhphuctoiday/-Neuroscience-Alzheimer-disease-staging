@@ -44,7 +44,10 @@ Tài liệu này ghi lại những hạn chế khách quan, cần nêu trong bá
 - Ở input 128 px, lớp conv cuối của ResNet50 chỉ có bản đồ 4×4, nên heatmap rất thô.
 - Mọi nhận xét kiểu "trùng với vùng teo não" phải kèm kiểm tra độ tin cậy (deletion test, sanity check) và đối chiếu với y văn.
 
-## 5. Mô hình trong `App/`
+## 5. App Streamlit (`App/`)
 
-- `App/model.h5` có sẵn từ repo gốc. Kiến trúc của nó (`Dense 32 → 16 → 4`) **không khớp** với notebook CNN trong repo, nên không biết nó được train bằng code nào, trên cách chia dữ liệu nào.
-- Không dùng mô hình này để báo cáo kết quả. Các con số trong báo cáo lấy từ `weights/` và `outputs/metrics/`.
+- App đã viết lại (2026-12-16): nó dùng 4 mô hình của pipeline trong `weights/` và số liệu trong `outputs/`, **không** dùng `App/model.h5` nữa.
+- `App/model.h5` vẫn để trong repo từ bản gốc. Kiến trúc của nó (`Dense 32 → 16 → 4`) **không khớp** với notebook CNN trong repo, nên không biết nó được train bằng code nào, trên cách chia dữ liệu nào. Không dùng mô hình này để báo cáo kết quả.
+- App là công cụ học tập, **không dùng để chẩn đoán**. Ảnh tải lên từ nguồn khác (máy chụp khác, cách tiền xử lý khác, ảnh màu, ảnh chụp màn hình) khác phân bố với dữ liệu train: app đổi ảnh về xám 128×128 như pipeline, nhưng dự đoán trên những ảnh đó không đáng tin, kể cả khi xác suất gần 100%.
+- Heatmap trong app tô vùng ảnh mà phương pháp **ước lượng** là mô hình dùng, không phải nguyên nhân gây bệnh hay vị trí tổn thương. Ước lượng này có thể sai: với ResNet50/VGG16, che vùng được tô không làm dự đoán thay đổi rõ hơn so với che một vùng ngẫu nhiên (xem mục 4 và `docs/XAI.md`). Kiểm tra độ tin cậy mới chạy cho ResNet50/VGG16 (T07/T08) và CNN + XGBoost (T09); Grad-CAM của CNN chưa được kiểm tra, app ghi rõ điều đó.
+- App chạy trong môi trường riêng (`App/requirements.txt`): Streamlit 1.60 là bản mới nhất cài được cùng TensorFlow 2.15 (protobuf < 5), và cần starlette < 1.8.
