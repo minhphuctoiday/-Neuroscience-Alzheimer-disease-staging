@@ -1,0 +1,10 @@
+# Streamlit reads this file because it sits next to streamlit_app.py (script-level config), from any working dir.
+[theme]
+base = "light"          # the charts are designed for a white background
+
+[server]
+address = "127.0.0.1"   # only this computer; remove to open the app on the local network
+maxUploadSize = 50      # MB per file
+
+[browser]
+gatherUsageStats = false
