@@ -72,6 +72,15 @@ def fit_best(model, train, val, name: str, epochs: int, patience: int, class_wei
     return history
 
 
+def _keras_version():
+    """tf.keras has no __version__ in TF 2.15; the keras package (2.15.x, installed with TF) has."""
+    try:
+        import keras
+        return keras.__version__
+    except ImportError:
+        return None
+
+
 def file_md5(path: Path):
     path = Path(path)
     return hashlib.md5(path.read_bytes()).hexdigest() if path.exists() else None
@@ -89,7 +98,7 @@ def save_bundle(model: tf.keras.Model, name: str, layers: dict, extra: dict = No
         "name": name,
         "created": datetime.datetime.now().isoformat(timespec="seconds"),
         "tensorflow": tf.__version__,
-        "keras": tf.keras.__version__ if hasattr(tf.keras, "__version__") else None,
+        "keras": _keras_version(),
         "input": {"layer": "image", "shape": [None, *IMG_SIZE, 3], "dtype": "float32",
                   "format": "RGB, raw pixels 0..255, no external normalisation"},
         "output": {"layer": model.layers[-1].name, "type": "softmax probabilities"},
