@@ -4,6 +4,112 @@
 
 ### Key Modifications & Extensions (by @minhphuctoiday et al.)
 
+This fork rebuilds four of the original notebooks (CNN, CNN + XGBoost, ResNet50, VGG16) on one shared, tested
+pipeline, retrains them on **one common data split**, and adds explainability (XAI). The results in this section
+come from that pipeline. The sections further down (from *Project Overview* on) describe the original project, and
+its *Model Performances* table holds the original authors' numbers.
+
+#### What changed
+
+- **One data split for every model:** `splits/split_seed42.csv` (stratified 80/10/10, seed 42, md5 of every image).
+  The original notebooks each split the data themselves (the CNN with a different seed from the others), so the
+  models were not all tested on the same images.
+- **Shared code in `src/`** instead of copy-pasted cells:
+  - validation and test images are never shuffled and are read together with their labels, so reports and
+    confusion matrices line up;
+  - pixels are rescaled exactly once, and ResNet50/VGG16 get their ImageNet preprocessing inside the model;
+  - the best epoch (lowest validation loss) is always restored;
+  - the hybrid model uses the 32 features of the trained CNN (layer `features`), and XGBoost is tuned on validation.
+- **Choices made on the validation set, test set used once:** CNN augmentation, image size (128 vs 224 px),
+  classification head, and whether to keep fine-tuning.
+- **More honest metrics:** balanced accuracy, macro-F1 with bootstrap 95% CI, quadratic weighted kappa (QWK), MCC,
+  ROC-AUC, McNemar tests.
+- **Explainability:** Grad-CAM / Grad-CAM++ for ResNet50 and VGG16, SHAP + Eigen-CAM for the hybrid model, all
+  checked with the same faithfulness tests.
+- **Automated checks** in `tests/`.
+- **Scope:** only the four notebooks above are part of the pipeline. The other notebooks (VGG19, MobileNetV2,
+  InceptionV3, DenseNet169, EfficientNetB0, VGG hybrid, `Machine Learning/`, `Comparison/`) and `App/` are
+  unchanged.
+- **Full list of fixes:** `log.md` (Vietnamese).
+
+#### Results (test set: 640 images, same split for every model)
+
+| Model | Setup chosen on validation | Accuracy [95% CI] | Balanced acc. | Macro-F1 [95% CI] | QWK | MCC | ROC-AUC |
+|---|---|---|---|---|---|---|---|
+| CNN | no augmentation, balanced class weights | 0.989 [0.980–0.997] | 0.993 | 0.990 [0.981–0.997] | 0.982 | 0.982 | 1.000 |
+| CNN + XGBoost | 32 CNN features → XGBoost | 0.978 [0.967–0.989] | 0.982 | 0.983 [0.973–0.991] | 0.972 | 0.964 | 0.999 |
+| VGG16 | 224 px inside the model, last block fine-tuned | 0.953 [0.938–0.969] | 0.962 | 0.960 [0.945–0.973] | 0.930 | 0.923 | 0.995 |
+| ResNet50 | 224 px inside the model, last block fine-tuned | 0.939 [0.920–0.956] | 0.952 | 0.948 [0.931–0.964] | 0.930 | 0.900 | 0.991 |
+
+- **CNN vs CNN + XGBoost:** McNemar p = 0.065 (9 vs 2 discordant images), so XGBoost does not significantly change
+  the CNN's predictions.
+- **These scores are probably optimistic.** The dataset has no patient IDs, so slices of the same person can end up
+  in both train and test (see *Limitations* below).
+
+#### Explainability (XAI)
+
+| Task | Notebook | Finding |
+|---|---|---|
+| T07/T08 | [`xai_gradcam/gradcam_resnet50_vgg16.ipynb`](xai_gradcam/gradcam_resnet50_vgg16.ipynb) | **Use Grad-CAM.** It passes the model-randomization sanity check, and its map changes with the class being explained. Grad-CAM++ looks smoother but fails both: on these models it is close to the class-agnostic mean activation. Neither method significantly beats random regions of the same size on deletion/insertion |
+| T09 | [`xai_hybrid/hybrid_xai.ipynb`](xai_hybrid/hybrid_xai.ipynb) | SHAP-CAM and Eigen-CAM both beat random regions on insertion (Holm-corrected p < 1e-4), not on deletion |
+
+A heatmap shows what the **model** uses, not where the disease is. Methods, metrics and how to read them:
+[`docs/XAI.md`](docs/XAI.md).
+
+#### Quick start
+
+Tested with Python 3.11 and TensorFlow 2.15.1, on CPU.
+
+```bash
+# 1. Environment
+py -3.11 -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt      # Linux/macOS: .venv/bin/python
+
+# 2. Data: download the Alzheimer MRI Preprocessed Dataset from Mendeley Data
+#    (https://data.mendeley.com/datasets/3r8hw8wmmk/1) and unzip it under data/ (git-ignored), then build
+#    data/Splitted/{train,val,test} from the committed split (checks the md5 of every image):
+.venv\Scripts\python -m src.split_data --data-dir "data/raw/download/Alzheimer (Preprocessed Data)"
+
+# 3. Check the code on tiny fake data (no real data needed)
+.venv\Scripts\python -m tests.smoke_test
+
+# 4. Train and evaluate. Executed notebooks are saved in place.
+#    Times on an i5-1235U laptop: cnn ~20 min, hybrid <1 min, resnet50 ~2 h, vgg16 ~5 h, gradcam ~45 min
+.venv\Scripts\python -m tests.run_notebooks cnn hybrid resnet50 vgg16 gradcam
+
+# 5. XAI checks
+.venv\Scripts\python -m tests.xai_test             # Grad-CAM math + the trained models
+.venv\Scripts\python -m tests.xai_hybrid_compat    # T09 notebook reproduces the hybrid's predictions
+```
+
+- **Trained models are not in git.** `weights/` is git-ignored, and `resnet50.keras` (117 MB) is over GitHub's
+  100 MB file limit. Get them from the team's shared folder, or retrain with step 4.
+- **Contents of the model files:** inputs, outputs and layer names are documented in
+  [`docs/MODEL_CONTRACT.md`](docs/MODEL_CONTRACT.md).
+- **Opening the notebooks in Jupyter:** use the `.venv` kernel and run from inside the repository.
+
+#### New files and folders
+
+| Path | Content |
+|---|---|
+| `src/` | shared code: config, split, data loading, models, training, evaluation, hybrid features, XAI |
+| `splits/split_seed42.csv` | the common train/val/test split |
+| `tests/` | smoke tests, notebook runner, XAI tests |
+| `xai_gradcam/`, `xai_hybrid/` | XAI notebooks (T07/T08, T09) |
+| `docs/` | `MODEL_CONTRACT.md`, `LIMITATIONS.md`, `XAI.md` (in Vietnamese) |
+| `log.md` | change log: every code change, with the reason (in Vietnamese) |
+| `data/`, `weights/`, `outputs/` | generated locally, git-ignored |
+
+#### Limitations
+
+- **Possible patient leakage:** the dataset gives no patient IDs, so slices of one person may be in both train and
+  test. The scores above are probably optimistic, and the heatmaps may partly reflect "this person's brain" rather
+  than the disease stage.
+- **Moderate Demented:** only 64 images in total (7 in the test set), so its per-class numbers are very uncertain.
+- **`App/`** is unchanged and still loads the original `App/model.h5`, not the models trained here.
+
+Details: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
+
 
 ![image](https://github.com/Nirmit1910/alzheimers-detection/assets/65971697/eeec3530-cccd-42c1-a449-4bcfbe283f2a)
 
@@ -33,6 +139,9 @@ The specific objectives of the project are as follows:
 
 <img align="center" alt="img" src="https://user-images.githubusercontent.com/77446629/242084454-97acbe96-06cb-4eda-a236-2476db3f165a.png" padding="3px"  />
 
+> **Fork note:** this fork uses the same dataset from Mendeley Data
+> ([3r8hw8wmmk](https://data.mendeley.com/datasets/3r8hw8wmmk/1)), because the Kaggle download did not work for us.
+
 The project utilizes the [Alzheimer MRI Preprocessed Dataset](https://www.kaggle.com/datasets/sachinkumar413/alzheimer-mri-dataset) obtained from Kaggle. The dataset consists of 6400 preprocessed MRI images, resized to 128 x 128 pixels, representing different stages of Alzheimer's disease.
 
 ### Dataset Details
@@ -55,6 +164,10 @@ The project utilizes the [Alzheimer MRI Preprocessed Dataset](https://www.kaggle
 - Scikit-learn: A machine learning library that provides tools for data preprocessing, model evaluation, and performance metrics.
 
 ## Data Preprocessing and Augmentation
+
+> **Fork note:** this section describes the original pipeline. The rebuilt notebooks no longer use it: they read
+> the committed split (`splits/split_seed42.csv`) and do not shuffle validation/test images. See
+> *Key Modifications & Extensions* at the top.
 
 In the initial steps of the project, the dataset of Alzheimer's disease brain MRI images undergoes preprocessing and augmentation to enhance the data quality and increase the robustness of the model. The following steps are performed:
 
@@ -97,6 +210,9 @@ test_generator = test_datagen.flow_from_directory(test_dir, target_size=(128, 12
 
 
 ## AI Models Used
+
+> **Fork note:** only the CNN, CNN + XGBoost, ResNet50 and VGG16 notebooks were rebuilt and retrained in this fork.
+> The links below point to the original authors' versions.
 
 The project incorporates the following AI models for Alzheimer's disease classification:
 
@@ -142,6 +258,10 @@ The project implements hybrid deep learning models combining deep learning with 
 
 
 ## Model Performances
+
+> **Fork note:** these are the original authors' numbers, obtained with the original code (each notebook made its
+> own split, the CNN with a different seed; test generators were shuffled). This fork did not reproduce them; for results on one common split,
+> see *Results* at the top.
 
 The following table shows the evaluation metrics for different models used in the HealthCoder project:
 

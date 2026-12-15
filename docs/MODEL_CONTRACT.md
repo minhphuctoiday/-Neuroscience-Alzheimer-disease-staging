@@ -32,10 +32,12 @@ Chỉ số trên theo **thứ tự chữ cái, không theo mức độ bệnh**.
 
 | Mô hình | Lớp | Dùng cho |
 |---|---|---|
-| ResNet50 | `conv5_block3_out` (4×4×2048), dự phòng `conv4_block6_out` (8×8×1024) | Grad-CAM / Grad-CAM++ |
-| VGG16 | `block5_conv3` (8×8×512), dự phòng `block4_conv3` (16×16×512) | Grad-CAM / Grad-CAM++ |
+| ResNet50 | `conv5_block3_out` (7×7×2048), dự phòng `conv4_block6_out` (14×14×1024) | Grad-CAM / Grad-CAM++ |
+| VGG16 | `block5_conv3` (14×14×512), dự phòng `block4_conv3` (28×28×512) | Grad-CAM / Grad-CAM++ |
 | ResNet50, VGG16 | `logits` (trước softmax), `probs`, `gap`, `imagenet_preprocess` | Grad-CAM++ cần tính trên `logits` |
 | CNN | `last_conv` (32×32×64), `features` (Dense 32, lớp áp chót), `probs` | XGBoost lấy đặc trưng từ `features`; XAI hybrid |
+
+Kích thước bản đồ ở bảng trên là của bản đã train (cả hai mô hình chọn 224 px bên trong, xem `internal_size` trong `meta.json`). Nếu một mô hình được train ở 128 px thì các bản đồ nhỏ đi: ResNet50 4×4 (dự phòng 8×8), VGG16 8×8 (dự phòng 16×16). Code XAI nên đọc tên lớp từ `meta.json["layers"]` (`last_conv`, `alt_conv`) thay vì ghi cứng.
 
 Các mô hình ResNet50/VGG16 là **một đồ thị Functional phẳng**, nên `model.get_layer("conv5_block3_out")` dùng được trực tiếp:
 
@@ -68,4 +70,8 @@ clf = xgboost.XGBClassifier(); clf.load_model("weights/xgb.json")
 
 ## Notebook XAI hybrid (`xai_hybrid/hybrid_xai.ipynb`)
 
-Trong cell CONFIG, đặt `CNN_PATH = "../weights/cnn.keras"`, `XGB_PATH = "../weights/xgb.json"`, `FEATURE_LAYER = "features"` và giữ `PREPROCESS = "raw"`. Classification report trong notebook XAI phải trùng với report test của notebook Hybrid.
+Cell CONFIG đã đặt sẵn `CNN_PATH = "../weights/cnn.keras"`, `XGB_PATH = "../weights/xgb.json"`, `FEATURE_LAYER = "features"`, `LAST_CONV = "last_conv"` và giữ `PREPROCESS = "raw"`. Classification report trong notebook XAI phải trùng với report test của notebook Hybrid (`python -m tests.xai_hybrid_compat` kiểm tra tự động: xác suất lệch < 1e-4).
+
+## Notebook Grad-CAM (`xai_gradcam/gradcam_resnet50_vgg16.ipynb`)
+
+Đọc `weights/resnet50.keras` và `weights/vgg16.keras` qua `src.xai.load_bundle()` (kiểm tra thứ tự lớp và md5 của file chia dữ liệu), rồi dự đoán lại toàn bộ tập test và so với `outputs/metrics/<tên>_test_predictions.npz`. Nếu lệch thì dừng ngay. Phương pháp và cách đọc kết quả: `docs/XAI.md`.

@@ -119,3 +119,93 @@ Viết lại ngay tại file cũ (bản gốc còn trong tag `pre-fix-baseline`)
 - Notebook CNN, ResNet50 và VGG16 đọc `config.AUGMENT` thay vì luôn gọi `augment()`. Đã sinh lại 4 notebook và chạy smoke test.
 - Ghi kết quả này vào `docs/LIMITATIONS.md` như một **dấu hiệu gợi ý** về rò rỉ dữ liệu theo bệnh nhân (chưa phải bằng chứng).
 - Minh bạch: kết quả test của lần chạy đầu đã được in ra, nhưng **không dùng để chọn cấu hình**; việc chọn chỉ dựa vào val.
+
+## 2026-12-14/15 — Chạy thật lần 2 (ResNet50 + VGG16)
+
+Chạy `python -m tests.run_notebooks cnn hybrid resnet50 vgg16`, exit code 0. Thời gian: CNN 19,3 phút, Hybrid 0,6 phút, ResNet50 1446 phút, VGG16 304 phút. ResNet50 lâu bất thường vì **laptop vào Modern Standby** lúc khoảng 01:30 ngày 14/12 (sau khi đổi nguồn điện), nên quá trình train đứng yên tới khi máy được đánh thức lúc khoảng 23:23. Kết quả không bị ảnh hưởng, chỉ mất thời gian. Từ lần đó, mỗi khi chạy dài tôi bật một tiến trình nền gọi `SetThreadExecutionState` để giữ máy thức; tiến trình tự tắt khi lượt chạy kết thúc. Lệnh này không thay đổi cấu hình nguồn của Windows.
+
+**Giai đoạn 1: chọn kích thước ảnh và head trên VAL** (`outputs/metrics/*_stage1_selection.csv`):
+
+| Mô hình | 224 px, head gốc | 128 px, head gốc | 224 px, head gọn | 128 px, head gọn |
+|---|---|---|---|---|
+| ResNet50 (val macro-F1) | **0,923** | 0,847 | 0,712 | 0,574 |
+| VGG16 (val macro-F1) | **0,909** | 0,886 | 0,648 | 0,584 |
+
+**Giai đoạn 2: fine-tune block cuối.** Bước này cải thiện val ở cả hai mô hình nên được giữ: ResNet50 tăng từ 0,923 lên 0,941, VGG16 từ 0,909 lên 0,949.
+
+**Kết quả trên TEST** (640 ảnh, dùng một lần duy nhất; trong ngoặc là khoảng tin cậy bootstrap 95%):
+
+| Mô hình | Accuracy | Balanced acc | Macro-F1 | QWK | MCC | ROC-AUC |
+|---|---|---|---|---|---|---|
+| CNN | 0,989 [0,980–0,997] | 0,993 | 0,990 [0,981–0,997] | 0,982 | 0,982 | 1,000 |
+| CNN + XGBoost | 0,978 [0,967–0,989] | 0,982 | 0,983 [0,973–0,991] | 0,972 | 0,964 | 0,999 |
+| ResNet50 (224, stage 2) | 0,939 [0,920–0,956] | 0,952 | 0,948 [0,931–0,964] | 0,930 | 0,900 | 0,991 |
+| VGG16 (224, stage 2) | 0,953 [0,938–0,969] | 0,962 | 0,960 [0,945–0,973] | 0,930 | 0,923 | 0,995 |
+
+- Cả hai notebook đều qua mọi kiểm tra: "head trên cache = mô hình đầy đủ", "Grad-CAM lấy được gradient" (ResNet50 `conv5_block3_out` 7×7×2048, VGG16 `block5_conv3` 14×14×512) và "nạp lại file OK".
+- CNN tự xây vẫn tốt nhất. Hai mô hình transfer learning thua có thể vì trọng số ImageNet học từ ảnh màu tự nhiên, còn ảnh ở đây là MRI xám 128 px được phóng lên. Đây chỉ là giả thuyết, chưa được kiểm chứng.
+
+## 2026-12-15 — Hoàn thiện T07/T08 (Grad-CAM, Grad-CAM++) và T09 (SHAP + Eigen-CAM)
+
+**Yêu cầu:** hoàn thiện T07/T08/T09 mà không làm hỏng phần khác. Không commit.
+
+**File mới:**
+
+| File | Nội dung |
+|---|---|
+| `src/xai.py` | Module XAI dùng chung. `load_bundle()` nạp `.keras` + `meta.json` và `assert` thứ tự lớp cùng md5 của file chia dữ liệu. `compute_cams()` tính Grad-CAM và Grad-CAM++ từ cùng một lượt gradient trên `logits`. `upsample()`, `brain_mask()`, `mass_in_mask()`. `perturbation_curves()`/`auc()` cho deletion/insertion, có tham số `fractions` (điểm đo không đều). `brain_first()`, `random_brain_saliency()`, `random_grid_saliency()` (baseline). `holm()`. `cascade_stages()`/`randomize_layers()` cho sanity check (trả về bản lưu để khôi phục trọng số). `spearman_per_map()`, `overlay()` |
+| `tests/xai_test.py` | 9 kiểm tra: Grad-CAM/Grad-CAM++ so với nghiệm giải tích trên mô hình nhỏ; tính theo batch cho kết quả như từng ảnh; upsample và mặt nạ não; deletion/insertion trên mô hình đồ chơi (bản đồ đúng phải thắng bản đồ ngược); `brain_first` và các baseline; ngẫu nhiên hoá rồi khôi phục trọng số y hệt; Spearman; Holm; mô hình thật (dự đoán trùng notebook, kích thước bản đồ 7×7/14×14 với ResNet50, 14×14/28×28 với VGG16) |
+| `xai_gradcam/gradcam_resnet50_vgg16.ipynb` | Notebook T07/T08, 11 section: kiểm tra hợp đồng mô hình; CAM cho cả 640 ảnh test (`cams_test.npz`); hình so sánh 2 mô hình × 2 phương pháp; so sánh lớp conv cuối với lớp trước đó; bản đồ trung bình theo lớp; mass in brain và độ đồng thuận; deletion/insertion; sanity check; độ nhạy theo lớp; bảng tổng kết. Output ở `outputs/xai/gradcam/` |
+| `docs/XAI.md` | Cách chạy, phương pháp, 5 phép đo, những điều không được kết luận, kết quả |
+
+**File sửa:**
+
+| File | Sửa gì | Lý do |
+|---|---|---|
+| `xai_hybrid/hybrid_xai.ipynb` (của Tùng) | (1) Ô CONFIG, chỉ đổi 4 giá trị: `CNN_PATH = "../weights/cnn.keras"` (trước là `../App/model.h5`, **không phải** CNN của pipeline), `XGB_PATH = "../weights/xgb.json"` (trước là `None`, tức tự fit một XGBoost tạm), `FEATURE_LAYER = "features"`, `LAST_CONV = "last_conv"`. (2) **Thêm** section 10 (2 ô ở cuối): deletion/insertion trên 67 ảnh theo cùng giao thức với T07/T08. (3) Chạy lại từ đầu đến cuối và lưu output (23 hình nhúng trong notebook). Các ô còn lại của Tùng giữ nguyên; đã đối chiếu từng ô với bản gốc | Để T09 giải thích đúng mô hình T06 đã train, không phải mô hình cũ trong `App/` |
+| `xai_hybrid/requirements.txt` | `scikit-learn` → `scikit-learn<1.6`, thêm `scipy` và `pandas` | Lỗi đã ghi ở mục P2: XGBoost 2.x không nạp được `xgb.json` khi scikit-learn ≥ 1.6. `scipy`/`pandas` dùng cho section 10 |
+| `tests/run_notebooks.py` | Thêm `gradcam` vào danh sách notebook (đứng sau `resnet50`/`vgg16`) | `python -m tests.run_notebooks gradcam`; chế độ `--smoke` cũng chạy notebook này |
+| `src/train_utils.py` | Thêm `_keras_version()`, ghi vào trường `"keras"` của `meta.json` | Trong TF 2.15, `tf.keras` không có `__version__`, nên trường này luôn là `null`. Đã điền tay `"2.15.0"` vào 3 file `weights/*.meta.json` có sẵn (thư mục không được git theo dõi) |
+| `docs/MODEL_CONTRACT.md` | Kích thước bản đồ đúng với bản đã train ở 224 px (ResNet50 7×7/14×14, VGG16 14×14/28×28; bảng cũ ghi số của 128 px); ghi chú đọc tên lớp từ `meta.json`; mục XAI hybrid (CONFIG đã đặt sẵn, có kiểm tra tự động); thêm mục notebook Grad-CAM | Tài liệu khớp với mô hình thật |
+
+**Giao thức deletion/insertion phải sửa sau lần chạy thật đầu tiên** (lỗi thiết kế trong code mới của tôi, không phải lỗi mô hình):
+1. Bước 10 % quá thô: xác suất đã sụp ngay trong bước đầu với mọi phương pháp. Bản 2 đo tại 0,5 / 1 / 2 / 3 / 5 / 7,5 / 10 / 15 / 20 / 30 … 100 %.
+2. Baseline ngẫu nhiên được biết mặt nạ não, còn heatmap thì không, nên heatmap phí bước vào nền đen. Lần đầu, Grad-CAM của ResNet50 có insertion 0,449, thấp hơn random 0,571. Bản 2 xếp **mọi** bản đồ theo thứ tự trong não trước; phần loang ra nền đo riêng bằng mass in brain.
+3. Pixel ngẫu nhiên rải rác là nhiễu muối tiêu, làm CNN sai sau khoảng 2 % pixel dù xoá chỗ nào. Bản 2 thêm baseline **Random regions** (nhiễu trên đúng lưới của CAM rồi phóng lên) làm mốc cần vượt, và hiệu chỉnh Holm cho các p-value.
+4. Có thêm phép đo **độ nhạy theo lớp** sau khi thấy Grad-CAM++ trượt sanity check. Lý do đã kiểm chứng bằng số: gradient của mỗi kênh bằng nhau ở mọi vị trí (100 % kênh) và `g·ΣA ≈ 0`, nên Grad-CAM++ ≈ Grad-CAM bỏ kênh trọng số âm ≈ kích hoạt trung bình (Spearman 0,95 với ResNet50, 0,87 với VGG16). *Đính chính:* giả thuyết đầu tiên của tôi ("`g·ΣA ≫ 2` nên chỉ còn dấu của gradient") là **sai**; số liệu đo cho thấy ngược lại.
+
+**Kết quả** (chi tiết và cách đọc ở `docs/XAI.md`, mục "Kết quả"):
+- **Sanity check:** sau khi ngẫu nhiên hoá cả 3 tầng, Grad-CAM còn tương quan 0,06 (ResNet50) và 0,02 (VGG16), tức là **qua**. Grad-CAM++ còn 0,84 và 0,53, tức là **trượt**.
+- **Độ nhạy theo lớp** (tương quan giữa bản đồ của lớp dự đoán và lớp thứ hai): Grad-CAM −0,18 và −0,41, phân biệt được lớp. Grad-CAM++ 0,94 và 0,80, gần như không đổi.
+- **Deletion/insertion (T07/T08):** chưa phương pháp nào vượt Random regions có ý nghĩa (p Holm ≥ 0,41). Grad-CAM chỉ nhỉnh hơn về hướng.
+- **T09 (hybrid):** SHAP-CAM và Eigen-CAM vượt Random regions trên insertion (0,835 và 0,851 so với 0,762; p Holm 2·10⁻⁵ và 4·10⁻⁸). Trên deletion không bản đồ nào vượt baseline.
+- **Khuyến nghị:** dùng Grad-CAM làm heatmap chính cho ResNet50/VGG16. Grad-CAM++ chỉ để so sánh, kèm kết quả sanity check.
+
+**Sự cố nhỏ đã xử lý:**
+- Lần chạy T09 đầu tiên đặt `MPLBACKEND=Agg`, nên notebook được lưu với 23 cảnh báo "non-interactive" và không có hình nào. Đã chạy lại không có biến này.
+- Ô thêm vào ở T09 dùng `pd`, mà notebook của Tùng không import, nên đã thêm `import pandas as pd` ngay trong ô đó.
+
+**Thời gian chạy:** notebook Grad-CAM 46 phút, notebook T09 1,2 phút.
+
+**Kiểm thử hồi quy sau khi sửa** (chạy lần lượt, tất cả exit 0):
+
+| Lệnh | Kết quả |
+|---|---|
+| `python -m tests.smoke_test` | 11/11 đạt, gồm "App contract, App untouched" |
+| `python -m tests.run_notebooks --smoke` | 5/5 notebook chạy hết (cnn, hybrid, resnet50, vgg16, gradcam), file notebook không bị ghi đè |
+| `python -m tests.xai_hybrid_compat --smoke` | Đạt, xác suất lệch 0 |
+| `python -m tests.xai_test` | 9/9 đạt, gồm cả hai mô hình thật (dự đoán lệch tối đa 1,6e-11 với ResNet50 và 9,3e-10 với VGG16 so với notebook train) |
+| `python -m tests.xai_hybrid_compat` (dữ liệu thật) | Đạt, 640 ảnh, xác suất lệch 0 so với notebook Hybrid |
+
+`git status`: `App/`, `README.md`, `LICENSE`, `Machine Learning/`, `splits/` không đổi. `weights/`, `outputs/` và `xai_hybrid/outputs/` (dòng có sẵn trong `.gitignore` của Tùng) không được git theo dõi. Chưa commit.
+
+## 2026-12-16 — Cập nhật README
+
+**Yêu cầu:** cập nhật README cho pipeline mới.
+
+- **Mục "Key Modifications & Extensions"** (trước đây là tiêu đề trống) đã có nội dung: những gì đã thay đổi, bảng kết quả test của 4 mô hình, kết quả XAI (T07/T08/T09), hướng dẫn chạy nhanh (venv → tải dữ liệu Mendeley → `src.split_data` → smoke test → chạy notebook → kiểm thử XAI), các file/thư mục mới và các hạn chế. Viết bằng tiếng Anh cho cùng ngôn ngữ với phần còn lại của README.
+- **Mục gốc của tác giả:** chỉ **thêm** 4 ghi chú "Fork note", không xoá dòng nào.
+  - *Dataset:* dùng bản Mendeley vì tải từ Kaggle không được.
+  - *Data Preprocessing:* đây là pipeline cũ, đã được thay thế.
+  - *AI Models Used:* chỉ 4 notebook được dựng lại.
+  - *Model Performances:* đây là số liệu gốc, chưa được tái lập.
