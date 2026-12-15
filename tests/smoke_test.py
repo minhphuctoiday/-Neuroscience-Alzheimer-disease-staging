@@ -5,7 +5,6 @@
 Everything is written under .cache/smoke/ (git-ignored); the real split, weights and outputs are never touched.
 Each check maps to a bug of the original notebooks (see log.md / the fix plan).
 """
-import ast
 import json
 import os
 import subprocess
@@ -225,22 +224,20 @@ def check_hybrid(cnn):
 
 
 def check_app_contract(cnn):
-    """The App is NOT modified: its own preprocess_image() output must fit the new models' input contract,
-    and the original App/model.h5 must still load and predict in this environment."""
-    import tensorflow as tf
-    src = (ROOT / "App" / "streamlit_app.py").read_text(encoding="utf-8")
-    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "preprocess_image")
-    ns = {"np": np, "Image": Image}
-    exec(compile(ast.Module([fn], []), "streamlit_app.py", "exec"), ns)
-    from src.config import SPLIT_DIR
-    img = Image.open(next((SPLIT_DIR / "test" / "Non_Demented").iterdir()))
-    arr = ns["preprocess_image"](img)
-    assert arr.shape == (1, 128, 128, 3) and arr.max() > 200, (arr.shape, arr.max())
-    p_new = cnn.predict(arr.astype("float32"), verbose=0)
-    p_app = tf.keras.models.load_model(ROOT / "App" / "model.h5", compile=False).predict(arr, verbose=0)
-    assert p_new.shape == p_app.shape == (1, 4) and abs(p_new.sum() - 1) < 1e-4 and abs(p_app.sum() - 1) < 1e-4
-    diff = subprocess.run(["git", "diff", "--quiet", "pre-fix-baseline", "--", "App"], cwd=ROOT)
-    assert diff.returncode == 0, "App/ changed since pre-fix-baseline"
+    """App/app_core.py (the Streamlit app's logic) reads an image exactly like the training pipeline and the
+    result fits the models' input contract (float32 RGB 128x128, raw 0..255). The app's own environment and its
+    pages are tested by tests/app_test.py."""
+    sys.path.insert(0, str(ROOT / "App"))
+    import app_core
+    from src.config import CLASS_NAMES, SPLIT_DIR
+    from src.data import load_split
+    X, _ = next(iter(load_split("test", batch_size=1, shuffle=False)))
+    first = sorted((SPLIT_DIR / "test" / CLASS_NAMES[0]).iterdir())[0]
+    im = app_core.prepare_image(first.read_bytes(), first.name)
+    assert im.x.shape == (128, 128, 3) and im.x.dtype == np.float32 and im.x.max() > 200, (im.x.shape, im.x.max())
+    assert np.array_equal(im.x, X.numpy()[0]), "app pixels != pipeline pixels"
+    p = cnn.predict(im.x[None], verbose=0)
+    assert p.shape == (1, 4) and abs(p.sum() - 1) < 1e-4, p
 
 
 def main():
@@ -259,7 +256,7 @@ def main():
         ("train/eval/save/reload (bugs 1, 8, 11)", lambda: state.update(cnn=check_train_eval_save())),
         ("transfer model save/reload", check_transfer_save),
         ("hybrid features + XGBoost (bugs 2-6)", lambda: check_hybrid(state["cnn"])),
-        ("App contract, App untouched", lambda: check_app_contract(state["cnn"])),
+        ("App reads images like the pipeline", lambda: check_app_contract(state["cnn"])),
     ]
     failed = 0
     for name, fn in checks:
