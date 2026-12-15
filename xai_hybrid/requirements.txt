@@ -2,6 +2,8 @@ tensorflow==2.15.1     # Keras 2: loads the notebooks' .h5 files (Keras 3 / TF>=
 numpy<2
 xgboost>=2.0,<3
 shap>=0.44
-scikit-learn
+scikit-learn<1.6     # xgboost 2.x: XGBClassifier.save_model/load_model fail with scikit-learn>=1.6
+scipy                # section 10 (Wilcoxon) + src/xai.py
+pandas               # section 10 tables
 matplotlib>=3.6
 h5py
