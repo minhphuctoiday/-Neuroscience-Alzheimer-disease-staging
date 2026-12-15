@@ -1,8 +1,9 @@
-"""Run the 4 pipeline notebooks top to bottom with the project venv.
+"""Run the 4 pipeline notebooks (+ the Grad-CAM notebook) top to bottom with the project venv.
 
     .venv/Scripts/python -m tests.run_notebooks --smoke              # tiny fake data, notebooks NOT overwritten
     .venv/Scripts/python -m tests.run_notebooks cnn hybrid           # real run, executed notebooks saved in place
     .venv/Scripts/python -m tests.run_notebooks resnet50 --stage1-only
+    .venv/Scripts/python -m tests.run_notebooks gradcam              # T07/T08 XAI, after resnet50 + vgg16
 
 A real run saves each notebook with its outputs, so the results in the repo always come from one clean,
 top-to-bottom execution (the original notebooks had out-of-order and never-executed cells).
@@ -19,6 +20,7 @@ NOTEBOOKS = {
     "hybrid": "Hybrid Learning/alzeihmer-cnn-with-xgboost-gnb-svm.ipynb",
     "resnet50": "Transfer Learning/alzheimer-resnet50.ipynb",
     "vgg16": "Transfer Learning/alzeihmer-vgg.ipynb",
+    "gradcam": "xai_gradcam/gradcam_resnet50_vgg16.ipynb",  # T07/T08: needs the resnet50 + vgg16 models above
 }
 
 
