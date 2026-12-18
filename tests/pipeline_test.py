@@ -17,7 +17,10 @@ Groups of checks:
   evaluation         metrics vs scikit-learn, Youden threshold, bootstrap, Holm, bag -> patient aggregation
   Grad-CAM++         closed form on Mean-MIL, split graph == full graph (hooks) for the three MIL models at layer4
                      and layer3, PyTorch adapter == the TensorFlow compute_cams of src/xai.py on the same network
-  end to end         `python -m pipeline all` + CLAHE ablation run + repeated evaluation identical; memprobe
+  k-fold             per-fold paths, folds = one partition of the cohort, pooled out-of-fold statistics vs scikit-learn,
+                     integrity errors, age-adjusted AUC vs brute force
+  end to end         `python -m pipeline all` + CLAHE ablation run + repeated evaluation identical; memprobe;
+                     `python -m pipeline cv` on 3 folds, resumed, pooled evaluation repeatable
 """
 import ast
 import os
@@ -630,6 +633,142 @@ def check_gradcam_matches_tensorflow_compute_cams():
         assert np.allclose(tf_maps[method], t_maps[method], rtol=1e-4, atol=1e-6), f"{method}: TF != PyTorch"
 
 
+# ================================================================================================ k-fold
+def check_cv_config_paths():
+    from pipeline.config import ConfigError
+    h = load_config([BASE])
+    assert h.path("split_csv").name == "oasis1_patients_seed42.csv"          # holdout (v1) paths are untouched
+    assert h.path("output_dir").name == "oasis1" and h.path("weights_dir").name == "oasis1"
+    k0 = load_config([BASE], ["split.method=kfold"])
+    k3 = load_config([BASE], ["split.method=kfold", "split.fold=3"])
+    assert k0.path("split_csv").name == "oasis1_kfold5_seed42_fold0.csv"
+    assert k3.path("split_csv").name == "oasis1_kfold5_seed42_fold3.csv"
+    assert k3.path("output_dir").as_posix().endswith("outputs/oasis1/cv5/fold3")
+    assert k3.path("weights_dir").as_posix().endswith("weights/oasis1/cv5/fold3")
+    assert k3.path("cv_summary_dir").as_posix().endswith("outputs/oasis1/cv5/pooled")
+    assert k0.path("cache_dir") == k3.path("cache_dir") == h.path("cache_dir")  # the feature cache is shared
+    kk = load_config([BASE, KAGGLE], ["split.method=kfold", "split.fold=1", "split.n_folds=4"])
+    assert str(kk.path("output_dir")).replace("\\", "/") == "/kaggle/working/outputs/oasis1/cv4/fold1"
+    assert str(kk.path("cv_summary_dir")).replace("\\", "/") == "/kaggle/working/outputs/oasis1/cv4/pooled"
+    _raises(ConfigError, load_config, [BASE], ["split.method=kfold", "split.fold=5"])
+    _raises(ConfigError, load_config, [BASE], ["split.method=kfold", "split.n_folds=1"])
+    s0 = cfg("split.method=kfold")                                             # the smoke files stay under .cache
+    assert ".cache" in s0.path("split_csv").as_posix() and ".cache" in s0.path("output_dir").as_posix()
+
+
+def _folds(n_folds=3):
+    """Real k-fold split tables of the fixture cohort (no training): {fold, split}."""
+    from pipeline.data.prepare import cohort_table
+    from pipeline.data.split import make_split
+    _, cohort, _ = cohort_table(cfg())
+    return [{"fold": k, "split": make_split(cohort, cfg("split.method=kfold", f"split.n_folds={n_folds}",
+                                                           f"split.fold={k}")), "preds": {}}
+            for k in range(n_folds)], cohort
+
+
+def _fake_predictions(folds, scores):
+    """Fill folds[k]['preds'] with the TEST predictions given by scores[name](age, y) (+ a per-fold threshold)."""
+    from pipeline.evaluation.cv_pool import AGE_ONLY
+    for f in folds:
+        t = f["split"][f["split"]["split"] == TEST]
+        y = (t["label_idx"] == 1).astype(int).to_numpy()
+        for name, fn in scores.items():
+            f["preds"][name] = pd.DataFrame({"patient_id": t["patient_id"].to_numpy(), "y_true": y,
+                                             "p_pos": fn(t["age"].to_numpy(float), y, f["fold"]),
+                                             "threshold": 0.5 + 0.05 * f["fold"]})
+    return folds
+
+
+def check_cv_folds_partition_the_cohort():
+    from pipeline.data.prepare import cohort_table
+    from pipeline.data.split import assert_no_leakage, attach_split, make_split
+    folds, cohort = _folds(3)
+    ids = [set(f["split"].loc[f["split"]["split"] == TEST, "patient_id"]) for f in folds]
+    assert sum(len(i) for i in ids) == len(cohort) and set().union(*ids) == set(cohort["patient_id"])
+    assert not (ids[0] & ids[1]) and not (ids[0] & ids[2]) and not (ids[1] & ids[2])
+    for a, b in ((0, 1), (0, 2)):                                              # one partition, written in every file
+        assert folds[a]["split"]["cv_fold"].tolist() == folds[b]["split"]["cv_fold"].tolist()
+    slices = cohort_table(cfg())[0]
+    for f in folds:                                                            # A1/A2 hold in every fold
+        rep = assert_no_leakage(attach_split(slices, f["split"]), f["split"])
+        assert rep["A1_disjoint_and_complete"] and rep["A2_slices_follow_patient"]
+    assert folds[0]["split"]["split"].tolist() != folds[1]["split"]["split"].tolist()
+    again = make_split(cohort, cfg("split.method=kfold", "split.n_folds=3", "split.fold=2"))
+    pd.testing.assert_frame_equal(again, folds[2]["split"])                    # deterministic
+
+
+def check_cv_pooled_statistics():
+    from sklearn.metrics import roc_auc_score
+    from pipeline.evaluation.cv_pool import AGE_ONLY, CVError, pool_folds, pooled_summary, within_bin_auc
+    folds, _ = _folds(3)
+    rng = np.random.default_rng(0)
+    noise = {k: rng.normal(size=100) for k in range(3)}
+    scores = {"model": lambda age, y, k: 0.5 * y + 0.5 * noise[k][:len(y)].clip(-1, 1) * 0.3 + 0.25,
+              "weak": lambda age, y, k: 0.3 * y + noise[k][:len(y)] * 0.5,
+              AGE_ONLY: lambda age, y, k: (age - age.min()) / 60.0}
+    folds = _fake_predictions(folds, scores)
+    pooled, ref = pool_folds(folds)
+    assert list(pooled)[-1] == AGE_ONLY and all(len(d) == len(ref) for d in pooled.values())
+    assert all(d["patient_id"].is_unique for d in pooled.values())
+    summ = pooled_summary(pooled, ref, cfg())
+    # pooled AUC == scikit-learn on the concatenated predictions; thresholds are per fold
+    for name in pooled:
+        d = pooled[name]
+        assert abs(summ["runs"][name]["pooled"]["roc_auc"] - roc_auc_score(d["y_true"], d["p_pos"])) < 1e-12
+        assert (d["pred"] == (d["p_pos"] >= d["threshold"]).astype(int)).all()
+        assert set(d.groupby("fold")["threshold"].nunique()) == {1} and d["threshold"].nunique() == 3
+        m = summ["runs"][name]["pooled"]
+        tp = int(((d["pred"] == 1) & (d["y_true"] == 1)).sum())
+        assert abs(m["sensitivity"] - tp / int(d["y_true"].sum())) < 1e-12
+    assert summ["n_patients"] == len(ref) and len(summ["pairwise_auc"]) == 3
+    assert all("p_holm" in p for p in summ["pairwise_auc"])
+    # age-adjusted AUC: equals a brute-force count of the (positive, negative) pairs inside each bin (ties = 1/2)
+    d = pooled["weak"]
+    y, p = d["y_true"].to_numpy(), d["p_pos"].to_numpy()
+    bins = ref.set_index("patient_id").loc[d["patient_id"], "age_bin"].astype(str).to_numpy()
+    num = den = 0.0
+    for i in range(len(y)):
+        for j in range(len(y)):
+            if y[i] == 1 and y[j] == 0 and bins[i] == bins[j]:
+                num += 1.0 if p[i] > p[j] else 0.5 if p[i] == p[j] else 0.0
+                den += 1
+    value, pairs = within_bin_auc(y, p, bins)
+    assert pairs == den and abs(value - num / den) < 1e-12
+    assert "delta_vs_age_only" in summ["age_adjusted"]["per_run"]["model"]
+    assert 0 <= summ["age_adjusted"]["per_run"][AGE_ONLY]["auc"] <= 1
+    # what the age adjustment is for (controlled data: dementia = older, 400 people): a score made of the age only is
+    # good as it is (raw AUC ~0.9) but cannot separate people of one age bin; a score that knows the label can
+    g = np.random.default_rng(1)
+    yy = np.r_[np.ones(200), np.zeros(200)].astype(int)
+    aa = np.r_[g.normal(76, 6, 200), g.normal(62, 9, 200)].clip(36, 95)
+    bb = np.asarray(pd.cut(aa, [35, 50, 60, 70, 80, 200]).astype(str))
+    raw_age, adj_age = roc_auc_score(yy, aa), within_bin_auc(yy, aa, bb)[0]
+    sig = yy + g.normal(0, 0.8, 400)                                            # informative, independent of age
+    assert raw_age > 0.8 and adj_age < raw_age - 0.15, (raw_age, adj_age)
+    assert within_bin_auc(yy, sig, bb)[0] > 0.8
+    assert abs(within_bin_auc(yy, g.normal(size=400), bb)[0] - 0.5) < 0.08
+    assert np.isnan(within_bin_auc(np.zeros(5), np.arange(5.0), np.array(["a"] * 5))[0])
+    reg = summ["age_overlap_region"]
+    ages = d["age"].to_numpy(float)
+    assert reg["age_from"] == max(ages[y == 1].min(), ages[y == 0].min()) and reg["n"] <= len(y)
+    assert "class_0" in summ["runs"]["model"]["residual_age"]
+    assert len(summ["runs"]["model"]["auc_per_fold"]) in (2, 3)               # folds with one class are skipped
+    # integrity errors
+    import copy
+    bad = copy.deepcopy(folds)
+    bad[1]["split"] = bad[1]["split"].assign(cv_fold=(bad[1]["split"]["cv_fold"] + 1) % 3)
+    _raises(CVError, pool_folds, bad)                                          # another partition
+    bad = copy.deepcopy(folds)
+    del bad[2]["preds"]["weak"]
+    _raises(CVError, pool_folds, bad)                                          # a run is missing in one fold
+    bad = copy.deepcopy(folds)
+    extra = bad[0]["preds"]["model"].iloc[:1].copy()
+    extra["patient_id"] = bad[1]["preds"]["model"]["patient_id"].iloc[0]       # a patient of fold 1 predicted in fold 0
+    bad[0]["preds"]["model"] = pd.concat([bad[0]["preds"]["model"].iloc[1:], extra])
+    _raises(CVError, pool_folds, bad)
+    _raises(CVError, pool_folds, folds[:2])                                    # test sets do not cover the cohort
+
+
 # ================================================================================================ end to end
 def _run_cli(*args):
     r = subprocess.run([sys.executable, "-m", "pipeline", *args, "--config", str(SMOKE)], cwd=ROOT,
@@ -670,6 +809,43 @@ def check_end_to_end_cli():
     assert "mean_mil_clahe_s42" in first
 
 
+def check_cv_end_to_end_cli():
+    import json
+    from pipeline.evaluation.cv_pool import fold_configs
+    r = _run_cli("cv", "--set", "split.n_folds=3")
+    cfgs = fold_configs([SMOKE], ["split.n_folds=3"])
+    assert len(cfgs) == 3
+    runs = ["xgb_noclahe_s42", "mean_mil_noclahe_s42", "attn_mil_noclahe_s42", "attention_ms_noclahe_s42"]
+    tests = []
+    for c in cfgs:
+        assert c.path("split_csv").exists() and (c.path("output_dir") / "evaluation" / "comparison.json").exists()
+        for run in runs:
+            assert (c.path("weights_dir") / f"{run}.meta.json").exists(), (c.split.fold, run)
+        sp = pd.read_csv(c.path("split_csv"))
+        tests.append(set(sp.loc[sp["split"] == TEST, "patient_id"]))
+    assert len(set(str(c.path("weights_dir")) for c in cfgs)) == 3                     # one weights folder per fold
+    assert not (tests[0] & tests[1]) and not (tests[0] & tests[2]) and not (tests[1] & tests[2])
+    pooled_dir = cfgs[0].path("cv_summary_dir")
+    summ = json.loads((pooled_dir / "cv_comparison.json").read_text(encoding="utf-8"))
+    assert summ["n_patients"] == fx.N_COHORT == len(set().union(*tests)) and summ["n_folds"] == 3
+    assert sorted(summ["runs"]) == sorted(runs + ["age_only (reference)"]) and "age_adjusted" in summ
+    for run in runs:
+        d = pd.read_csv(pooled_dir / "predictions" / f"{run}.csv")
+        assert len(d) == fx.N_COHORT and d["patient_id"].is_unique and set(d["fold"]) == {0, 1, 2}
+    first = (pooled_dir / "cv_comparison.csv").read_text(encoding="utf-8")
+    assert "pooled" in (pooled_dir / "cv_comparison.md").read_text(encoding="utf-8").lower()
+    # resumed: every fold is skipped, the pooled evaluation is repeated and identical
+    again = _run_cli("cv", "--set", "split.n_folds=3")
+    assert again.count("already evaluated") == 3, again[-1500:]
+    _run_cli("cv-evaluate", "--set", "split.n_folds=3")
+    assert (pooled_dir / "cv_comparison.csv").read_text(encoding="utf-8") == first, "pooled evaluation not repeatable"
+    assert "fold 1 of 3" in r
+    # a partial run (a fold missing) does not pool
+    shutil.rmtree(cfgs[2].path("output_dir") / "evaluation")
+    from pipeline.evaluation.cv_pool import CVError, cv_evaluate
+    _raises(CVError, cv_evaluate, [SMOKE], ["split.n_folds=3"], lambda *a: None)
+
+
 def check_memprobe():
     from pipeline.training.memprobe import run_memprobe
     rows = run_memprobe([SMOKE], [f"paths.output_dir={TMP / 'memprobe'}"], steps=1, log=lambda *a: None)
@@ -683,8 +859,10 @@ CHECKS = [check_config, check_no_dataset_constants_in_code, check_index, check_m
           check_chunking_and_checkpointing_are_exact, check_gradient_accumulation_is_exact, check_freeze_policy,
           check_tiny_overfit, check_determinism, check_checkpoint_roundtrip, check_metrics,
           check_gradcam_closed_form_mean_mil, check_gradcam_split_graph_equals_full_graph,
-          check_gradcam_matches_tensorflow_compute_cams, check_end_to_end_cli, check_memprobe]
-SLOW = {check_end_to_end_cli, check_memprobe}
+          check_gradcam_matches_tensorflow_compute_cams, check_cv_config_paths,
+          check_cv_folds_partition_the_cohort, check_cv_pooled_statistics, check_end_to_end_cli,
+          check_cv_end_to_end_cli, check_memprobe]
+SLOW = {check_end_to_end_cli, check_cv_end_to_end_cli, check_memprobe}
 
 
 def main():

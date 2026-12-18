@@ -23,13 +23,18 @@ The results below come from a dataset without patient IDs, split image by image,
 - Grad-CAM / Grad-CAM++ at `layer4` with the same maths as `src/xai.py` (moved to `src/cam_core.py`), plus the
   attention weights to pick the top slices.
 
-Status: code and tests done (`python -m tests.pipeline_test`, synthetic data); **not yet trained on the real data**.
+Status: code and tests done (`python -m tests.pipeline_test`, synthetic data). First real run (one patient-level
+split, 45 test patients, tag `v1-holdout-baseline`, numbers in `results/v1_holdout_seed42/`): test AUC 0.72-0.82, **no
+model is significantly better than a baseline that only knows the age**, and the scores grow with age even among healthy
+people. A patient-level **k-fold** (`python -m pipeline cv`, every patient tested once) is implemented to settle this on
+all 225 patients; it is not run on the real data yet.
 Everything is driven by `configs/*.yaml`. Details (in Vietnamese): [`docs/PIPELINE_OASIS.md`](docs/PIPELINE_OASIS.md).
 
 ```bash
 .venv\Scripts\python -m pip install -r requirements-pipeline.txt
 .venv\Scripts\python -m tests.pipeline_test
 python -m pipeline all --config configs/oasis1.yaml [--config configs/kaggle.yaml]
+python -m pipeline cv  --config configs/oasis1.yaml [--folds 0 1]     # patient-level 5-fold, then pooled evaluation
 ```
 
 #### What changed
@@ -145,6 +150,8 @@ on that page.
 | `splits/split_seed42.csv` | the common train/val/test split of the Keras pipeline (removed on 2026-12-17; `python -m src.split_data` rebuilds it) |
 | `pipeline/`, `configs/` | OASIS-1 PyTorch pipeline and its configuration (`docs/PIPELINE_OASIS.md`) |
 | `splits/oasis1_patients_seed42.csv` | patient-level OASIS-1 split, written by `python -m pipeline split` |
+| `splits/oasis1_kfold5_seed42_fold<k>.csv` | one patient-level split per fold of `python -m pipeline cv` |
+| `results/v1_holdout_seed42/` | small result files of the first real run (weights are not in git) |
 | `requirements-pipeline.txt` | extra packages of the PyTorch pipeline |
 | `tests/` | smoke tests, notebook runner, XAI tests, app tests, `pipeline_test.py` + `oasis_fixture.py` (PyTorch pipeline) |
 | `App/` | Streamlit app: `streamlit_app.py` (pages), `app_core.py` (models, images, heatmaps, dashboard data), `charts.py`, `requirements.txt` (separate environment) |

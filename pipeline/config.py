@@ -8,7 +8,8 @@
 - Every key set by an overlay or by --set must already exist in the base chain, except below the free-form mappings
   listed in `_free_form_` (e.g. data.class_map): a typo stops the run instead of being silently ignored.
 - Values given with --set are parsed as YAML (so 5 -> int, true -> bool, [1, 2] -> list); "1e-5" -> float.
-- Paths in `paths:` are resolved against the repository root and `{seed}` is replaced.
+- Paths in `paths:` are resolved against the repository root; `{seed}`, `{fold}`, `{n_folds}` are replaced
+  (kfold: one split file, one output_dir and one weights_dir per fold, see _resolve_paths).
 """
 from __future__ import annotations
 
@@ -132,14 +133,39 @@ def _apply_set(d: dict, assignment: str, free: set) -> dict:
     return _merge(d, over, free)
 
 
+_CV_KEYS = ("split_csv_kfold", "cv_subdir", "cv_summary_subdir")   # templates: kept relative, used only by kfold
+
+
+def _absolute(text: str) -> str:
+    p = Path(text)
+    # a leading "/" is absolute everywhere (e.g. /kaggle/... read on Windows stays as written)
+    return text if text.startswith("/") else str(p if p.is_absolute() else (REPO_ROOT / p).resolve())
+
+
+def _join(base: str, sub: str) -> str:
+    return _absolute(base.rstrip("/\\") + "/" + sub)
+
+
 def _resolve_paths(d: dict) -> None:
-    for key, value in d.get("paths", {}).items():
+    """Resolve `paths:` against the repository root; placeholders {seed}, {fold}, {n_folds}.
+
+    With split.method = kfold, every fold is a run of its own: split_csv becomes paths.split_csv_kfold, output_dir and
+    weights_dir get the sub-folder paths.cv_subdir (cache_dir stays shared), and paths.cv_summary_dir (pooled
+    out-of-fold results) is added.
+    """
+    split = d["split"]
+    fmt = {"seed": d["seed"], "fold": split["fold"], "n_folds": split["n_folds"]}
+    paths = d.get("paths", {})
+    for key, value in paths.items():
         if value is None:
             continue
-        text = str(value).format(seed=d["seed"])
-        p = Path(text)
-        # a leading "/" is absolute everywhere (e.g. /kaggle/... read on Windows stays as written)
-        d["paths"][key] = text if text.startswith("/") else str(p if p.is_absolute() else (REPO_ROOT / p).resolve())
+        text = str(value).format(**fmt)
+        paths[key] = text if key in _CV_KEYS else _absolute(text)
+    if split["method"] == "kfold":
+        paths["cv_summary_dir"] = _join(paths["output_dir"], paths["cv_summary_subdir"])
+        paths["split_csv"] = _absolute(paths["split_csv_kfold"])
+        for key in ("output_dir", "weights_dir"):
+            paths[key] = _join(paths[key], paths["cv_subdir"])
 
 
 def load_config(files, overrides=()) -> Cfg:
@@ -178,6 +204,9 @@ def _validate(d: dict) -> None:
         raise ConfigError("split.test_frac and split.val_frac must be in (0, 1)")
     if s["method"] not in ("holdout", "kfold"):
         raise ConfigError(f"split.method must be holdout or kfold, got {s['method']!r}")
+    if s["method"] == "kfold" and not (s["n_folds"] >= 2 and 0 <= s["fold"] < s["n_folds"]):
+        raise ConfigError(f"split.fold must be in [0, n_folds) and n_folds >= 2, got fold={s['fold']} "
+                          f"n_folds={s['n_folds']}")
     roi = d["preprocessing"]["roi"]["mode"]
     if roi not in ("none", "foreground_bbox"):
         raise ConfigError(f"preprocessing.roi.mode must be none or foreground_bbox, got {roi!r}")

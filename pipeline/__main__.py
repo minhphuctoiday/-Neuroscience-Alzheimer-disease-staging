@@ -11,6 +11,8 @@ Commands, in the order of a full run:
     evaluate        patient-level comparison of every trained run on the same test patients
     gradcam         Grad-CAM / Grad-CAM++ heatmaps of the MIL runs (layer4) + attention top-k slices
     memprobe        peak GPU memory / time of one training step per MIL model (random data)
+    cv              patient-level k-fold: split + train + evaluate every fold [--folds ...], then pool them
+    cv-evaluate     pool the out-of-fold predictions of the evaluated folds (CIs, age-adjusted comparison)
     all             audit, split, check-leakage, every model of evaluation.models, evaluate, gradcam
 
 --config may be repeated (later files override earlier ones, e.g. configs/oasis1.yaml then configs/kaggle.yaml);
@@ -51,20 +53,20 @@ def _parser() -> argparse.ArgumentParser:
     mp = sub.add_parser("memprobe", parents=[common], help="peak memory of one training step per model")
     mp.add_argument("--models", nargs="*", help="subset of the MIL models (default: all three)")
     mp.add_argument("--steps", type=int, default=2)
+    cp = sub.add_parser("cv", parents=[common], help="k-fold on patients: every fold, then the pooled evaluation")
+    cp.add_argument("--folds", nargs="*", type=int, help="folds to run (default: all, e.g. --folds 0 1)")
+    cp.add_argument("--regenerate", action="store_true", help="overwrite existing fold split files on purpose")
+    cp.add_argument("--check-leakage", action="store_true", help="also run the A1-A6 checks on every fold (slow)")
+    cp.add_argument("--force", action="store_true", help="redo folds that are already evaluated")
+    sub.add_parser("cv-evaluate", parents=[common], help="pool the out-of-fold predictions of all folds")
     ap = sub.add_parser("all", parents=[common], help="the whole pipeline")
     ap.add_argument("--regenerate", action="store_true", help="overwrite an existing split file on purpose")
     return p
 
 
 def _train(cfg_files, overrides, model_name):
-    from pipeline.models.factory import is_mil
-    sets = list(overrides) + ([f"model.name={model_name}"] if model_name else [])
-    cfg = load_config(cfg_files, sets)
-    if is_mil(cfg.model.name):  # raises on an unknown name
-        from pipeline.training.train_mil import train_mil
-        return train_mil(cfg, log)
-    from pipeline.training.train_xgb import train_xgb
-    return train_xgb(cfg, log)
+    from pipeline.training.dispatch import train_named
+    return train_named(cfg_files, overrides, model_name, log)
 
 
 def main(argv=None) -> int:
@@ -72,6 +74,14 @@ def main(argv=None) -> int:
     files = args.config or [DEFAULT_CONFIG]
     cfg = load_config(files, args.overrides)
     cmd = args.command
+    if cmd == "cv":
+        from pipeline.cv import run_cv
+        run_cv(files, args.overrides, args.folds, log, args.regenerate, args.check_leakage, args.force)
+        return 0
+    if cmd == "cv-evaluate":
+        from pipeline.evaluation.cv_pool import cv_evaluate
+        cv_evaluate(files, args.overrides, log)
+        return 0
     if cmd in ("audit", "all"):
         from pipeline.data.audit import run_audit
         run_audit(cfg, log)

@@ -397,3 +397,25 @@ Chưa commit.
 Lưu ý: `attention_ms` có phép max-pool không có bản tất định trên GPU, nên chạy lại có thể lệch nhẹ ở chữ số thập phân cuối.
 
 Bước tiếp theo: đánh giá k-fold theo bệnh nhân trên cả 225 người (mục sau).
+
+## 2026-12-18 — K-fold theo bệnh nhân + gộp dự đoán out-of-fold (chưa chạy trên dữ liệu thật)
+
+**Yêu cầu:** sửa theo hướng đã đề xuất sau kết quả v1: test chỉ 45 người (16 người bệnh) nên không phân biệt được mô hình với baseline tuổi. Chấm trên cả 225 người bằng k-fold theo bệnh nhân.
+
+**Thiết kế:** mỗi fold là một lần chạy đầy đủ như holdout (split riêng, weights riêng, `evaluate` riêng, ngưỡng chọn trên val của fold); một bước mới gộp dự đoán test của mọi fold. Pipeline holdout (v1) không đổi: đường dẫn và file split của v1 giữ nguyên (test `check_cv_config_paths`).
+
+**File mới:**
+- `pipeline/evaluation/cv_pool.py`: đọc dự đoán test và ngưỡng của từng fold, kiểm tra tính toàn vẹn (các file fold là một phép chia, tập test rời nhau và phủ cohort, mô hình đúng split của fold, cùng danh sách mô hình; sai thì `CVError`), rồi tính: AUC gộp + AUC từng fold, chỉ số theo ngưỡng riêng của fold, CI bootstrap theo bệnh nhân, ΔAUC ghép cặp (gồm baseline tuổi, Holm), Spearman điểm–tuổi trong từng lớp, **AUC hiệu chỉnh theo tuổi** (chỉ so cặp người bệnh–người khoẻ cùng nhóm tuổi) và AUC trong khoảng tuổi mà hai lớp cùng có. Các phân tích tuổi được cố định trong code trước khi chạy fold nào.
+- `pipeline/cv.py`: `python -m pipeline cv [--folds ...] [--check-leakage] [--force]` (split → train 4 mô hình → evaluate từng fold; bỏ qua fold đã xong; fold cuối tự gộp).
+- `pipeline/training/dispatch.py`: `train_named`, dùng chung cho CLI và vòng lặp fold.
+
+**File sửa:**
+- `pipeline/config.py`: `_resolve_paths` hiểu `{fold}`, `{n_folds}`; khi `split.method=kfold` thì `split_csv` lấy từ `paths.split_csv_kfold`, `output_dir` và `weights_dir` thêm thư mục con `cv_subdir`, thêm `paths.cv_summary_dir`; `_validate` kiểm `split.fold` trong `[0, n_folds)`.
+- `configs/oasis1.yaml` (3 khóa `paths` mới), `configs/smoke.yaml` (`split_csv_kfold` trỏ vào `.cache`).
+- `pipeline/__main__.py`: lệnh `cv`, `cv-evaluate`; `_train` gọi `train_named`.
+- `tests/pipeline_test.py`: thêm 4 kiểm tra (đường dẫn, các fold chia cohort đúng một lần, thống kê gộp so với scikit-learn và đếm cặp bằng tay, `cv` chạy trọn trên 3 fold dữ liệu giả + chạy lại + gộp lặp lại cho kết quả giống hệt).
+- `docs/PIPELINE_OASIS.md` (mục 5b, lệnh, trạng thái), `README.md`.
+
+**Đã tạo trên dữ liệu thật 5 file split fold** (`splits/oasis1_kfold5_seed42_fold0..4.csv`, chỉ đọc tên file, không train): mỗi fold test 45 người (người bệnh 16 / 15 / 17 / 17 / 16, tổng 81), train 144, val 36; 5 tập test rời nhau và phủ đủ 225 người; tuổi trung bình của nhóm bệnh trong test các fold 75,4–77,9 và của nhóm khoẻ 64,7–65,6. Cần commit các file này để Kaggle dùng đúng cùng một cách chia.
+
+**Lưu ý:** điểm gộp đến từ 5 mô hình khác nhau nên thang điểm không giống hệt (in kèm AUC từng fold); các fold train trên tập chồng lấn nên không độc lập hoàn toàn. Lệnh trên dữ liệu thật chưa chạy: ước mỗi fold khoảng 1–1,5 giờ trên Kaggle T4.

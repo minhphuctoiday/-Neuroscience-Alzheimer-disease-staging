@@ -18,6 +18,11 @@ paths:
   output_dir: outputs/oasis1
   weights_dir: weights/oasis1
   cache_dir: .cache/oasis1
+  # split.method: kfold only. Each fold is a run of its own (own split file, own weights, own evaluation); the pooled
+  # out-of-fold results of all folds go to cv_summary_subdir. cache_dir is shared by the folds.
+  split_csv_kfold: splits/oasis1_kfold{n_folds}_seed{seed}_fold{fold}.csv
+  cv_subdir: cv{n_folds}/fold{fold}        # appended to output_dir and weights_dir
+  cv_summary_subdir: cv{n_folds}/pooled    # appended to output_dir
 
 data:
   image_extensions: [.jpg, .jpeg, .png]

@@ -2,7 +2,10 @@
 
 Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần dữ liệu và mô hình để **chặn rò rỉ dữ liệu theo bệnh nhân**. Pipeline Keras cũ chia ảnh theo từng ảnh, xem `docs/LIMITATIONS.md` mục 1.
 
-- **Trạng thái (2026-12-17):** code đã viết xong và đã kiểm thử trên dữ liệu giả lập (`tests/pipeline_test.py`, 25/25 đạt). **Chưa** chạy trên dữ liệu OASIS thật và **chưa** huấn luyện.
+- **Trạng thái (2026-12-18):**
+  - Code đã kiểm thử trên dữ liệu giả lập (`tests/pipeline_test.py`).
+  - Đã chạy trên OASIS-1 thật, một lần chia train/val/test (mốc **v1**, git tag `v1-holdout-baseline`, kết quả trong `results/v1_holdout_seed42/`): AUC test 0,72–0,82 trên 45 người, **chưa có mô hình nào hơn baseline tuổi một cách có ý nghĩa thống kê**.
+  - Đã thêm **k-fold theo bệnh nhân** (mục 5b) để chấm trên cả 225 người; **chưa chạy trên dữ liệu thật**.
 - **Nguyên tắc:**
   - Mọi giá trị (đường dẫn, nhãn, tỉ lệ chia, siêu tham số) nằm trong `configs/*.yaml`. Test `check_no_dataset_constants_in_code` quét code để bắt giá trị viết cứng.
   - Seed cố định (`seed: 42`).
@@ -116,6 +119,26 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
 - **Kiểm tra công bằng** (raise nếu sai): cùng file split, cùng manifest lát, cùng danh sách bệnh nhân test theo cùng thứ tự, cùng nhãn.
 - **Kết quả:** `outputs/oasis1/evaluation/comparison.{csv,json,md}` và dự đoán từng bệnh nhân trong `predictions/`.
 
+## 5b. K-fold theo bệnh nhân (`python -m pipeline cv`)
+
+- **Vì sao:** một lần chia chỉ cho test 45 người (16 người bệnh), nên khoảng tin cậy rất rộng và không phân biệt được mô hình với baseline tuổi. Với k-fold, **mỗi bệnh nhân làm người test đúng một lần**, bởi một mô hình chưa từng thấy họ; tập test gộp là cả 225 người.
+- **Mỗi fold là một lần chạy đầy đủ như holdout:**
+  - file split riêng `splits/oasis1_kfold5_seed42_fold<k>.csv` (chia theo bảng bệnh nhân, phân tầng nhãn × tuổi; cột `cv_fold` giống nhau ở mọi file);
+  - trong fold k: test = bệnh nhân có `cv_fold == k`; val = 20% phần còn lại; train = phần còn lại nữa. Ngưỡng Youden chọn trên val của chính fold đó;
+  - trọng số ở `weights/oasis1/cv5/fold<k>/`, kết quả `evaluate` ở `outputs/oasis1/cv5/fold<k>/`. Cache đặc trưng dùng chung.
+  - đường dẫn lấy từ `paths.split_csv_kfold`, `paths.cv_subdir`, `paths.cv_summary_subdir` trong `configs/oasis1.yaml`; cấu hình holdout (v1) không đổi.
+- **Bước gộp** (`pipeline/evaluation/cv_pool.py`, chạy tự động sau fold cuối hoặc bằng `cv-evaluate`):
+  - kiểm tra: các file fold là một phép chia duy nhất, tập test của các fold rời nhau và phủ đúng cohort, mô hình của fold k được train trên đúng split của fold k, mọi fold có cùng danh sách mô hình (sai thì `CVError`);
+  - **AUC gộp** trên 225 dự đoán out-of-fold, kèm AUC từng fold (trung bình ± độ lệch chuẩn); sensitivity/specificity dùng ngưỡng riêng của từng fold; khoảng tin cậy 95% bằng bootstrap theo bệnh nhân (phân tầng theo nhãn);
+  - **ΔAUC ghép cặp** cho mọi cặp, gồm cả baseline tuổi, hiệu chỉnh Holm;
+  - **kiểm soát tuổi** (cố định trong code, không chỉnh sau khi xem kết quả):
+    - Spearman giữa điểm và tuổi trong từng lớp;
+    - **AUC hiệu chỉnh theo tuổi**: chỉ so sánh các cặp (người bệnh, người khoẻ) cùng một nhóm tuổi (`split.stratify_age_bins`), nên riêng tuổi không tách được (baseline tuổi gần 0,5); kèm ΔAUC so với baseline tuổi và p đã hiệu chỉnh Holm;
+    - AUC chỉ trong khoảng tuổi mà cả hai lớp cùng có mặt.
+- **Giới hạn:** điểm gộp đến từ 5 mô hình khác nhau (mỗi fold một mô hình), thang điểm tương tự nhưng không giống hệt, nên mình in kèm AUC từng fold; 5 mô hình train trên các tập chồng lấn lớn, nên các fold không độc lập hoàn toàn và khoảng tin cậy có thể hơi hẹp.
+- **Kết quả** ở `outputs/oasis1/cv5/pooled/`: `cv_comparison.md/.csv/.json` và `predictions/<run>.csv` (mỗi bệnh nhân một dòng, kèm fold).
+- Một fold đã có `evaluation/comparison.json` sẽ được bỏ qua khi chạy lại (tiếp tục được phiên bị ngắt), trừ khi dùng `--force`. Grad-CAM không nằm trong vòng lặp này.
+
 ## 6. Grad-CAM / Grad-CAM++ (`python -m pipeline gradcam`)
 
 - **Công thức giữ nguyên:**
@@ -158,6 +181,11 @@ python -m pipeline train --model attn_mil --set preprocessing.use_clahe=true --c
 python -m pipeline evaluate       --config ...
 python -m pipeline gradcam        --config ...
 python -m pipeline all            --config ...     # audit → split → check-leakage → 4 mô hình → evaluate → gradcam
+
+# k-fold theo bệnh nhân (mục 5b): mỗi fold khoảng 1–1,5 giờ trên T4; chạy từng đợt, chạy lại sẽ bỏ qua fold đã xong
+python -m pipeline cv --folds 0 1 --config ...             # hai fold đầu
+python -m pipeline cv --folds 2 3 4 --config ...           # ba fold còn lại; fold cuối tự gộp kết quả
+python -m pipeline cv-evaluate    --config ...             # chỉ bước gộp
 ```
 
 - `--config` lặp được (file sau ghi đè file trước). `--set khóa=giá_trị` ghi đè một khóa; khóa sai chính tả bị báo lỗi.
