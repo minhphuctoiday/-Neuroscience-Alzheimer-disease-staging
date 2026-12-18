@@ -5,7 +5,8 @@
 #   - the image set "imagesoasis" (ninadaithal/imagesoasis): folder Data/ with the 4 class folders;
 #   - the OASIS-1 demographics CSV (oasis_cross-sectional.csv, columns ID, Age, CDR, ...), e.g. the dataset
 #     jboysen/mri-and-alzheimers, or the file from oasis-brains.org uploaded as your own dataset.
-#   Adjust the two paths below to the slugs you attached (Kaggle mounts them under /kaggle/input/<slug>/), and run
+#   Adjust the two paths below if you attach other datasets (Kaggle mounts them under
+#   /kaggle/input/datasets/<owner>/<slug>/; check with `find /kaggle/input -maxdepth 5 -name "oasis_cross*"`), and run
 #   `audit` first: it reports whether the folders and file names match data.filename_regex.
 # The split file stays in the repository (splits/, relative path): clone the repo into /kaggle/working and commit the
 # split once it is made, so every run and every machine uses the same patients.
@@ -20,8 +21,8 @@
 _base_: oasis1.yaml
 
 paths:
-  data_root: /kaggle/input/imagesoasis/Data
-  metadata_csv: /kaggle/input/mri-and-alzheimers/oasis_cross-sectional.csv
+  data_root: /kaggle/input/datasets/ninadaithal/imagesoasis/Data
+  metadata_csv: /kaggle/input/datasets/jboysen/mri-and-alzheimers/oasis_cross-sectional.csv
   output_dir: /kaggle/working/outputs/oasis1
   weights_dir: /kaggle/working/weights/oasis1
   cache_dir: /kaggle/working/.cache/oasis1

@@ -1,0 +1,242 @@
+[
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0063",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9903194904327393,
+    "map_size": "7x7",
+    "top_slices": "148 150 155",
+    "spearman_attention_vs_cam_mass": 0.8088313061872024
+  },
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0169",
+    "true": "NonDemented",
+    "predicted": "Demented",
+    "p_predicted": 0.8799890279769897,
+    "map_size": "7x7",
+    "top_slices": "121 115 116",
+    "spearman_attention_vs_cam_mass": 0.9185616076150185
+  },
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0206",
+    "true": "NonDemented",
+    "predicted": "Demented",
+    "p_predicted": 0.8692072629928589,
+    "map_size": "7x7",
+    "top_slices": "159 145 128",
+    "spearman_attention_vs_cam_mass": 0.8438921205711262
+  },
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0271",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.7424900531768799,
+    "map_size": "7x7",
+    "top_slices": "156 129 157",
+    "spearman_attention_vs_cam_mass": 0.9922792173453198
+  },
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0028",
+    "true": "Demented",
+    "predicted": "Demented",
+    "p_predicted": 0.7397375702857971,
+    "map_size": "7x7",
+    "top_slices": "133 154 132",
+    "spearman_attention_vs_cam_mass": 0.9417239555790586
+  },
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0035",
+    "true": "Demented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.5466030240058899,
+    "map_size": "7x7",
+    "top_slices": "131 135 133",
+    "spearman_attention_vs_cam_mass": 0.9275515600211527
+  },
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0247",
+    "true": "Demented",
+    "predicted": "Demented",
+    "p_predicted": 0.9502168297767639,
+    "map_size": "7x7",
+    "top_slices": "130 128 129",
+    "spearman_attention_vs_cam_mass": 0.7433104177683764
+  },
+  {
+    "run": "attention_ms_noclahe_s42",
+    "patient_id": "OAS1_0269",
+    "true": "Demented",
+    "predicted": "Demented",
+    "p_predicted": 0.8389381766319275,
+    "map_size": "7x7",
+    "top_slices": "156 155 142",
+    "spearman_attention_vs_cam_mass": 0.8609730301427816
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0063",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9957042336463928,
+    "map_size": "7x7",
+    "top_slices": "155 154 158",
+    "spearman_attention_vs_cam_mass": 0.7950290851401374
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0169",
+    "true": "NonDemented",
+    "predicted": "Demented",
+    "p_predicted": 0.7710459232330322,
+    "map_size": "7x7",
+    "top_slices": "120 121 144",
+    "spearman_attention_vs_cam_mass": 0.9910100475938656
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0206",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9882897138595581,
+    "map_size": "7x7",
+    "top_slices": "149 143 146",
+    "spearman_attention_vs_cam_mass": 0.8984664198836594
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0271",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9041842222213745,
+    "map_size": "7x7",
+    "top_slices": "129 128 154",
+    "spearman_attention_vs_cam_mass": 0.9773664727657323
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0028",
+    "true": "Demented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9228577613830566,
+    "map_size": "7x7",
+    "top_slices": "133 135 158",
+    "spearman_attention_vs_cam_mass": 0.9713379164463245
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0035",
+    "true": "Demented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9826211333274841,
+    "map_size": "7x7",
+    "top_slices": "131 133 150",
+    "spearman_attention_vs_cam_mass": 0.9755156002115282
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0247",
+    "true": "Demented",
+    "predicted": "Demented",
+    "p_predicted": 0.9785422086715698,
+    "map_size": "7x7",
+    "top_slices": "107 130 159",
+    "spearman_attention_vs_cam_mass": 0.7288736118455843
+  },
+  {
+    "run": "attn_mil_noclahe_s42",
+    "patient_id": "OAS1_0269",
+    "true": "Demented",
+    "predicted": "Demented",
+    "p_predicted": 0.739330530166626,
+    "map_size": "7x7",
+    "top_slices": "156 153 152",
+    "spearman_attention_vs_cam_mass": 0.9035959809624535
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0063",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9467796683311462,
+    "map_size": "7x7",
+    "top_slices": "154 158 159",
+    "spearman_attention_vs_cam_mass": null
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0169",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.6827495098114014,
+    "map_size": "7x7",
+    "top_slices": "121 140 142",
+    "spearman_attention_vs_cam_mass": null
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0206",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.5272290706634521,
+    "map_size": "7x7",
+    "top_slices": "140 149 153",
+    "spearman_attention_vs_cam_mass": null
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0271",
+    "true": "NonDemented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9194042086601257,
+    "map_size": "7x7",
+    "top_slices": "149 150 128",
+    "spearman_attention_vs_cam_mass": null
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0028",
+    "true": "Demented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9477325081825256,
+    "map_size": "7x7",
+    "top_slices": "134 135 133",
+    "spearman_attention_vs_cam_mass": null
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0035",
+    "true": "Demented",
+    "predicted": "NonDemented",
+    "p_predicted": 0.9664217829704285,
+    "map_size": "7x7",
+    "top_slices": "131 153 150",
+    "spearman_attention_vs_cam_mass": null
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0247",
+    "true": "Demented",
+    "predicted": "Demented",
+    "p_predicted": 0.9563682079315186,
+    "map_size": "7x7",
+    "top_slices": "145 108 137",
+    "spearman_attention_vs_cam_mass": null
+  },
+  {
+    "run": "mean_mil_noclahe_s42",
+    "patient_id": "OAS1_0269",
+    "true": "Demented",
+    "predicted": "Demented",
+    "p_predicted": 0.6703783869743347,
+    "map_size": "7x7",
+    "top_slices": "127 125 103",
+    "spearman_attention_vs_cam_mass": null
+  }
+]

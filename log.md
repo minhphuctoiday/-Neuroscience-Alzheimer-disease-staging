@@ -388,4 +388,12 @@ Chưa commit.
 
 **Sửa `.gitignore`:** dòng `data/` chặn mọi thư mục tên `data`, kể cả `pipeline/data/` (9 file), nên `git add` lúc đầu bỏ sót chúng và bản push sẽ thiếu mã chia tập, audit, leakage. Đổi thành `/data/` (chỉ thư mục dữ liệu ở gốc repo). Không còn thư mục `data` nào khác trong repo cần bị chặn (`outputs/` vẫn bị chặn riêng).
 
-**Chưa train.** Bước tiếp theo là train trên GPU Kaggle.
+**Sửa `configs/kaggle.yaml`:** trên Kaggle thật, dataset được gắn ở `/kaggle/input/datasets/<tác giả>/<tên>/`, không phải `/kaggle/input/<tên>/` như đã giả định. Đã đổi `paths.data_root` thành `/kaggle/input/datasets/ninadaithal/imagesoasis/Data` và `paths.metadata_csv` thành `/kaggle/input/datasets/jboysen/mri-and-alzheimers/oasis_cross-sectional.csv` (đường dẫn lấy từ lệnh `find` chạy trên notebook của người dùng).
+
+**Đã train và đánh giá trên Kaggle (GPU T4), mốc "v1".** Cả 4 mô hình, không CLAHE, 16 lát mỗi bag, seed 42. Mỗi epoch khoảng 33 giây, mỗi mô hình MIL 15–30 phút; memprobe: đỉnh 0,7 GB GPU. Kết quả test (45 người, 16 bệnh): AUC attn_mil 0,815; mean_mil 0,767; attention_ms 0,765; xgb 0,724; baseline chỉ dùng tuổi 0,720. Khoảng tin cậy 95% rộng và chồng nhau; ΔAUC ghép cặp không cặp nào có ý nghĩa (p Holm ≥ 0,41). Điểm mô hình tăng theo tuổi ngay cả trong nhóm khoẻ (Spearman 0,61–0,77, p < 0,001), và mô hình không hơn baseline tuổi một cách chắc chắn (ΔAUC +0,00…+0,10, CI đều qua 0). Chỉ xét người từ 62 tuổi: tuổi 0,49, attn_mil 0,70, mean_mil 0,65, xgb 0,62, attention_ms 0,61 (n = 32, phân tích phụ, rất không chắc). Kết luận: chưa chứng minh được mô hình phát hiện bệnh ngoài yếu tố tuổi.
+
+**Backup mốc v1:** kết quả nhỏ (bảng so sánh, dự đoán từng bệnh nhân, lịch sử epoch, config từng run, tóm tắt Grad-CAM) nằm trong `results/v1_holdout_seed42/` (109 KB, kèm README), code ở git tag `v1-holdout-baseline`. Trọng số (288 MB) và heatmap không đưa vào git, nằm trong `results.zip` của người dùng. Quay về mốc này: `git checkout v1-holdout-baseline`.
+
+Lưu ý: `attention_ms` có phép max-pool không có bản tất định trên GPU, nên chạy lại có thể lệch nhẹ ở chữ số thập phân cuối.
+
+Bước tiếp theo: đánh giá k-fold theo bệnh nhân trên cả 225 người (mục sau).

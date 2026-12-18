@@ -1,0 +1,62 @@
+[
+  {
+    "model": "mean_mil",
+    "device": "cuda",
+    "amp": true,
+    "batch_bags": 4,
+    "slices": 16,
+    "image_size": 224,
+    "chunk_size": 16,
+    "grad_checkpoint": true,
+    "freeze": [
+      "stem",
+      "layer1"
+    ],
+    "seconds_per_step": 0.282,
+    "params_M": 24.56,
+    "trainable_M": 24.33,
+    "peak_allocated_GB": 0.69,
+    "gpu": "Tesla T4",
+    "gpu_total_GB": 14.56
+  },
+  {
+    "model": "attn_mil",
+    "device": "cuda",
+    "amp": true,
+    "batch_bags": 4,
+    "slices": 16,
+    "image_size": 224,
+    "chunk_size": 16,
+    "grad_checkpoint": true,
+    "freeze": [
+      "stem",
+      "layer1"
+    ],
+    "seconds_per_step": 0.265,
+    "params_M": 24.69,
+    "trainable_M": 24.46,
+    "peak_allocated_GB": 0.69,
+    "gpu": "Tesla T4",
+    "gpu_total_GB": 14.56
+  },
+  {
+    "model": "attention_ms",
+    "device": "cuda",
+    "amp": true,
+    "batch_bags": 4,
+    "slices": 16,
+    "image_size": 224,
+    "chunk_size": 16,
+    "grad_checkpoint": true,
+    "freeze": [
+      "stem",
+      "layer1"
+    ],
+    "seconds_per_step": 0.279,
+    "params_M": 25.8,
+    "trainable_M": 25.58,
+    "peak_allocated_GB": 0.72,
+    "gpu": "Tesla T4",
+    "gpu_total_GB": 14.56
+  }
+]

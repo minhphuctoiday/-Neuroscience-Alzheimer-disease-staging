@@ -1,0 +1,183 @@
+seed: 42
+paths:
+  data_root: /kaggle/input/datasets/ninadaithal/imagesoasis/Data
+  metadata_csv: /kaggle/input/datasets/jboysen/mri-and-alzheimers/oasis_cross-sectional.csv
+  split_csv: /kaggle/working/repo/splits/oasis1_patients_seed42.csv
+  output_dir: /kaggle/working/outputs/oasis1
+  weights_dir: /kaggle/working/weights/oasis1
+  cache_dir: /kaggle/working/.cache/oasis1
+data:
+  image_extensions:
+  - .jpg
+  - .jpeg
+  - .png
+  filename_regex: ^(?P<patient>OAS1_\d{4})_(?P<session>MR\d+)_(?P<scan>mpr-\d+)_(?P<slice>\d+)$
+  group_key: patient
+  strict_folders: true
+  class_map:
+    Non Demented: NonDemented
+    Very mild Dementia: Demented
+    Mild Dementia: Demented
+    Moderate Dementia: Demented
+  classes:
+  - NonDemented
+  - Demented
+  positive_class: Demented
+  metadata:
+    id_column: ID
+    id_regex: ^(?P<patient>OAS1_\d{4})_(?P<session>MR\d+)$
+    age_column: Age
+    cdr_column: CDR
+    cdr_to_raw_class:
+      '0': Non Demented
+      '0.5': Very mild Dementia
+      '1': Mild Dementia
+      '2': Moderate Dementia
+    on_label_mismatch: error
+    missing_cdr: keep
+cohort:
+  require_metadata: true
+  age_min: 35
+  age_min_inclusive: false
+  age_max: null
+split:
+  method: holdout
+  test_frac: 0.2
+  val_frac: 0.2
+  n_folds: 5
+  fold: 0
+  stratify_age_bins:
+  - 35
+  - 50
+  - 60
+  - 70
+  - 80
+  - 200
+  min_stratum: 2
+audit:
+  decode_sample: 2000
+  md5: true
+  foreground_threshold: 5
+leakage:
+  probe_slices: 8
+  probe_size: 32
+  probe_action: warn
+preprocessing:
+  image_size: 224
+  roi:
+    mode: none
+    threshold: 5
+    margin: 0.05
+  brain_mask_threshold: 10
+  use_clahe: false
+  clahe:
+    clip_limit: 1.5
+    tile_grid_size:
+    - 8
+    - 8
+    restore_background: true
+  normalize:
+    mean:
+    - 0.485
+    - 0.456
+    - 0.406
+    std:
+    - 0.229
+    - 0.224
+    - 0.225
+augmentation:
+  enabled: true
+  rotate_deg: 10
+  translate: 0.05
+  scale:
+  - 0.95
+  - 1.05
+  hflip_prob: 0.0
+  brightness: 0.1
+  contrast: 0.1
+bags:
+  train_slices: 16
+  eval_slices: 0
+  train_scan: random
+model:
+  name: xgb
+  backbone: resnet50
+  pretrained: true
+  pretrained_weights: IMAGENET1K_V2
+  pretrained_path: null
+  freeze:
+  - stem
+  - layer1
+  freeze_bn: true
+  embed_dim: 512
+  dropout: 0.25
+  attention_dim: 128
+  ms:
+    stages:
+    - layer2
+    - layer3
+    - layer4
+    proj_dim: 256
+    cbam_stage: layer4
+    cbam_reduction: 16
+    cbam_kernel: 7
+    pooling: attention
+xgb:
+  feature_stage: layer4
+  feature_pool:
+  - mean
+  grid:
+    max_depth:
+    - 2
+    - 3
+    - 4
+    learning_rate:
+    - 0.03
+    - 0.1
+    min_child_weight:
+    - 1
+    - 3
+  n_estimators: 2000
+  early_stopping_rounds: 50
+  subsample: 0.8
+  colsample_bytree: 0.5
+  extract_batch: 128
+train:
+  device: cuda
+  epochs: 30
+  batch_bags: 4
+  grad_accum: 2
+  lr_head: 0.0001
+  lr_backbone: 1.0e-05
+  weight_decay: 0.0001
+  warmup_epochs: 1
+  grad_clip: 1.0
+  amp: true
+  chunk_size: 16
+  grad_checkpoint: true
+  class_weighting: balanced
+  early_stopping:
+    patience: 6
+  num_workers: 4
+  max_train_steps: 0
+  deterministic: true
+run:
+  name_template: '{model}_{clahe}_s{seed}'
+evaluation:
+  runs: []
+  threshold: youden
+  fixed_threshold: 0.5
+  bootstrap: 2000
+  models:
+  - xgb
+  - mean_mil
+  - attn_mil
+  - attention_ms
+explain:
+  target_layer: layer4
+  split: test
+  n_patients: 8
+  top_k_slices: 3
+  methods:
+  - Grad-CAM
+  - Grad-CAM++
