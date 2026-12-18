@@ -1,0 +1,17 @@
+# PyTorch pipeline for OASIS-1 (pipeline/, configs/, tests/pipeline_test.py), on top of requirements.txt (same .venv).
+#   .venv\Scripts\python -m pip install -r requirements-pipeline.txt
+#   CPU-only machine: add  --extra-index-url https://download.pytorch.org/whl/cpu
+# On Kaggle keep the preinstalled CUDA build of torch / torchvision and install only what is missing.
+# Tested locally with torch 2.16.0+cpu, torchvision 0.29.2, opencv-python-headless 4.11.0.86, PyYAML 6.0.5,
+# pandas 3.0.6, numpy 1.26.4, scikit-learn 1.5.2, xgboost 2.1.4, scipy 1.17.1, matplotlib 3.11.2, pillow 13.0.0.
+torch>=2.3                          # torch.amp.GradScaler(device), checkpoint(use_reentrant=False)
+torchvision>=0.18                   # transforms.v2.functional, get_model_weights
+opencv-python-headless>=4.8,<4.12   # CLAHE; kept below 4.12 so it stays compatible with numpy<2 (TensorFlow 2.15)
+pyyaml>=6
+pandas>=2
+numpy<2
+scikit-learn<1.6
+xgboost>=2,<3
+scipy
+matplotlib>=3.6
+pillow

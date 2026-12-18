@@ -1,0 +1,61 @@
+# Smoke configuration: the whole pipeline on the synthetic OASIS-like fixture (tests/oasis_fixture.py), on CPU, in a
+# few minutes. Tiny images, no ImageNet download, 2 epochs. NOT a training configuration.
+#   python -m tests.pipeline_test          (builds the fixture, then runs `python -m pipeline all` with this file)
+_base_: oasis1.yaml
+
+paths:
+  data_root: .cache/pipeline_smoke/data/Data
+  metadata_csv: .cache/pipeline_smoke/data/oasis_cross-sectional.csv
+  split_csv: .cache/pipeline_smoke/splits/patients_seed{seed}.csv
+  output_dir: .cache/pipeline_smoke/outputs
+  weights_dir: .cache/pipeline_smoke/weights
+  cache_dir: .cache/pipeline_smoke/cache
+
+split:
+  stratify_age_bins: [35, 60, 75, 200]
+
+audit:
+  decode_sample: 50
+
+leakage:
+  probe_slices: 3
+  probe_size: 16
+
+preprocessing:
+  image_size: 64                 # layer4 = 2 x 2
+
+bags:
+  train_slices: 4
+
+model:
+  pretrained: false
+  embed_dim: 32
+  attention_dim: 16
+  ms:
+    proj_dim: 32
+
+xgb:
+  grid:
+    max_depth: [2]
+    learning_rate: [0.1]
+    min_child_weight: [1]
+  n_estimators: 50
+  early_stopping_rounds: 10
+  extract_batch: 16
+
+train:
+  device: cpu
+  epochs: 2
+  batch_bags: 2
+  grad_accum: 2
+  chunk_size: 3
+  num_workers: 0
+  early_stopping:
+    patience: 2
+
+evaluation:
+  bootstrap: 50
+
+explain:
+  n_patients: 2
+  top_k_slices: 2

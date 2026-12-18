@@ -17,10 +17,9 @@ import tensorflow as tf
 from scipy import ndimage
 from scipy.stats import spearmanr
 
+from src.cam_core import METHODS, gradcam_maps  # the Grad-CAM / Grad-CAM++ maths, shared with pipeline/ (PyTorch)
 from src.config import CLASS_NAMES, IMG_SIZE, SEED, SPLIT_CSV, WEIGHTS_DIR
 from src.models import conv_and_output_model
-
-METHODS = ("Grad-CAM", "Grad-CAM++")
 
 
 # ---------------------------------------------------------------------------------------------- models
@@ -65,15 +64,9 @@ def compute_cams(grad_model, images, classes, batch: int = 16) -> dict:
         g = tape.gradient(score, A).numpy().astype("float64")
         A = A.numpy().astype("float64")
 
-        w = g.mean(axis=(1, 2))
-        out["Grad-CAM"].append(np.maximum(np.einsum("nhwk,nk->nhw", A, w), 0))
-
-        pos = g > 0
-        g2 = g * g
-        denom = 2 * g2 + A.sum(axis=(1, 2), keepdims=True) * g2 * g
-        alpha = np.where(pos, g2 / np.where(pos, denom, 1.0), 0.0)
-        w_pp = (alpha * np.where(pos, g, 0.0)).sum(axis=(1, 2))
-        out["Grad-CAM++"].append(np.maximum(np.einsum("nhwk,nk->nhw", A, w_pp), 0))
+        maps = gradcam_maps(A, g)  # src/cam_core.py: the formulas above, moved there verbatim
+        for m in METHODS:
+            out[m].append(maps[m])
     return {m: np.concatenate(v).astype("float32") for m, v in out.items()}
 
 

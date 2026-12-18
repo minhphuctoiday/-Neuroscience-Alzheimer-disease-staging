@@ -263,3 +263,129 @@ Chưa commit.
 - **Kiểm thử:** `tests/app_test.py` thêm 2 kiểm tra cho lỗi trên (giữ ảnh khi đi qua trang Dự đoán; link mở đúng ảnh), 11/11 đạt. Đã thử lại trên app thật bằng Edge headless, file đã tải lên không bị mất khi bấm link.
 
 Chưa commit.
+
+## 2026-12-16 — Bộ test ngoài, không bị leakage
+
+**Yêu cầu:** tìm một bộ dữ liệu không bị leakage để làm bộ test, xem hiệu quả thật của 4 mô hình.
+
+**Vấn đề của tập test hiện tại:** số ảnh từng lớp (3200 / 2240 / 896 / 64) bằng đúng 32 lát cắt × (100 / 70 / 28 / 2) người, khớp với số người theo CDR của OASIS-1. Ảnh lại được chia train/test theo từng ảnh, nên cùng một người nằm ở cả hai tập. Đã đo: chỉ cần chép nhãn của ảnh train giống nhất (1-NN trên pixel, không học gì) là đúng **99,7 %** tập test, cao hơn CNN. Tương quan trung vị với ảnh train giống nhất: 0,988.
+
+**Bộ dữ liệu chọn:** Besga et al. 2020, https://doi.org/10.5281/zenodo.3935636 (CC BY 4.0, tải thẳng). 35 bệnh nhân Alzheimer + 19 người khoẻ, bệnh viện Álava (Tây Ban Nha), MRI T1 đã tách sọ và chuẩn hoá về MNI. Không dùng OASIS-1 (nhiều khả năng là nguồn của dữ liệu train) và OASIS-2 (nhiều người trùng với OASIS-1).
+
+**File mới:** `src/external_test.py`. Tải 54 file cần dùng (219 MB, đọc từng phần trong zip 5 GB), cắt mỗi người 32 lát ngang (MNI z = −4..27 mm, chọn bằng cách so hình với ảnh train trước khi chạy mô hình nào), đưa về 128×128 cùng khung và dải xám với ảnh train, chạy 4 mô hình, chấm theo **người** (trung bình xác suất 32 lát; khoẻ so với 3 lớp bệnh). Dữ liệu vào `data/external/`, kết quả vào `outputs/external/` (đều git-ignored). Không train gì, không sửa mô hình hay code cũ.
+
+**Kết quả (54 người):**
+
+| | AUC [CI 95 %] | Tìm ra bệnh nhân | Báo nhầm người khoẻ |
+|---|---|---|---|
+| CNN | 0,47 [0,30–0,63] | 6/35 | 4/19 |
+| CNN + XGBoost | 0,53 [0,35–0,70] | 0/35 | 0/19 |
+| ResNet50 | 0,47 [0,31–0,63] | 6/35 | 3/19 |
+| VGG16 | 0,37 [0,22–0,54] | 0/35 | 0/19 |
+| Tham chiếu: chỉ dùng tuổi | 0,68 [0,51–0,84] | | |
+| Tham chiếu: diện tích vùng tối giữa não | 0,65 [0,49–0,79] | | |
+
+Không mô hình nào phân biệt được bệnh nhân với người khoẻ trên bộ này.
+
+**Đã kiểm tra trước khi tin kết quả:**
+- Cùng đoạn code nạp mô hình chạy trên tập test cũ cho lại 99,1 / 97,8 / 93,6 / 95,8 % (CNN / XGB / ResNet50 / VGG16), khớp số đã báo cáo.
+- Ảnh mới mờ hơn ảnh train. Làm mờ tập test cũ đúng bằng độ nét của ảnh mới thì AUC khoẻ-bệnh vẫn là 0,99 / 0,99 / 0,94 / 0,97. Độ mờ không giải thích được việc trượt.
+
+**Giới hạn:** 54 người, CI rộng. Ảnh mới đã bị nắn phi tuyến về não chuẩn (có thể làm yếu dấu hiệu teo não) và từ máy/bệnh viện khác, nên kết quả gộp cả ảnh hưởng của leakage lẫn khác nguồn; bộ này không tách riêng hai phần.
+
+Chưa commit.
+
+## 2026-12-17 — Pipeline OASIS-1 bằng PyTorch: chia theo bệnh nhân, 4 mô hình, Grad-CAM++ (chưa huấn luyện)
+
+**Yêu cầu:** làm lại toàn bộ phần dữ liệu và mô hình vì pipeline cũ bị leakage (chia theo từng ảnh). Dùng OASIS-1 (Kaggle *imagesoasis*), chia nghiêm ngặt theo `patient_id` trước mọi bước tiền xử lý, gộp nhãn thành Demented / NonDemented, lọc age > 35, CLAHE theo từng ảnh có cờ bật/tắt, so sánh 4 kiến trúc trên cùng backbone ResNet50 ở cấp bệnh nhân. Giữ nguyên logic Grad-CAM++. Không viết cứng giá trị nào. **Chỉ viết code và kiểm thử, chưa huấn luyện trên dữ liệu thật.**
+
+**Đã xoá (danh sách đã được duyệt trước khi xoá, chưa stage):**
+- `weights/` toàn bộ (cnn / resnet50 / vgg16 `.keras`/`.h5`/`.meta.json`, `xgb.json`, `checkpoints/`).
+- `data/raw/Alzheimer (Preprocessed Data).zip`, `data/raw/download/`, `data/Splitted/`.
+- `.cache/features/`, `.cache/smoke/`, `.cache/split_first.csv`, `.cache/nb_md5_before.txt`, `.cache/xai_md5.txt`.
+- `App/model.h5` và `splits/split_seed42.csv` (hai file git đang theo dõi).
+- Giữ lại: `data/external/besga2020/`, `outputs/`, `xai_hybrid/outputs/`, các PDF trong `data/raw/`, `main_file.mp4`, `.venv`, `.cache/app-venv`, `.cache/pip`, `.cache/keras`.
+
+**Tách lõi Grad-CAM (không đổi công thức):**
+- Hàm tính Grad-CAM / Grad-CAM++ từ `(A, g)` được chuyển **nguyên văn** từ `src/xai.compute_cams` sang `src/cam_core.py` (`gradcam_maps`, `METHODS`).
+- `src/xai.py` giờ import từ đó; chữ ký hàm và kết quả không đổi.
+- Kiểm chứng golden: lưu kết quả của 2 mô hình TF trước khi sửa, so lại sau khi sửa, khớp **từng bit** cho cả Grad-CAM và Grad-CAM++.
+- Adapter PyTorch cũng gọi đúng hàm này.
+
+**Cài đặt vào `.venv`:**
+- torch 2.16.0+cpu, torchvision 0.29.2, opencv-python-headless 4.11.0.86, PyYAML 6.0.5.
+- pip tự nâng setuptools 65.5.0 → 84.2.1 (tác dụng phụ, không ảnh hưởng TF 2.15).
+- Gói cần thêm được liệt kê ở `requirements-pipeline.txt` mới.
+
+**File mới:**
+
+| File | Nội dung |
+|---|---|
+| `configs/oasis1.yaml` | Config trung tâm: đường dẫn, regex tên file, ánh xạ lớp, quy tắc tuổi, tỉ lệ chia, CLAHE, augmentation, bag, mô hình, XGBoost, train, đánh giá, Grad-CAM |
+| `configs/kaggle.yaml`, `configs/smoke.yaml` | Overlay cho GPU Kaggle (CUDA, AMP, batch, chunk) và cho test trên dữ liệu giả (ảnh 64 px, không tải ImageNet) |
+| `pipeline/config.py` | Nạp YAML + `--set`, báo lỗi khi gặp khóa lạ, kiểm tra hợp lệ, chuẩn hoá đường dẫn |
+| `pipeline/data/index.py`, `metadata.py`, `split.py`, `prepare.py` | Index từ tên file, tuổi/CDR theo bệnh nhân, đối chiếu nhãn với CDR, lọc cohort, chia bảng bệnh nhân (holdout/kfold, phân tầng nhãn × tuổi), kiểm tra A1/A2, manifest đánh giá có md5 |
+| `pipeline/data/guard.py` | Chặn truy cập tập test ngoài `open_test()` |
+| `pipeline/data/audit.py`, `leakage.py` | Lệnh `audit` (thư mục, regex, lớp, kích thước, trùng md5, metadata) và `check-leakage` (A1–A6, gồm thăm dò danh tính) |
+| `pipeline/data/datasets.py`, `pipeline/preprocessing/` | Đọc và tiền xử lý từng ảnh **sau** khi chia: CLAHE (đặt lại nền = 0), pad vuông, resize, augmentation chỉ ở train, giống nhau cho cả bag |
+| `pipeline/models/` | Trunk ResNet theo stage, encoder GAP và multi-scale + CBAM, mean/gated-attention pooling, `MILModel` (chunk + checkpoint), factory |
+| `pipeline/training/` | Vòng train chung (AMP, grad accumulation, dừng sớm theo AUC bệnh nhân trên val), `train_mil.py`, `train_xgb.py`, `memprobe.py` |
+| `pipeline/evaluation/` | Chỉ số cấp bệnh nhân, ngưỡng Youden chọn trên val, bootstrap, ΔAUC ghép cặp + Holm, baseline chỉ dùng tuổi, kiểm tra tuổi còn sót, các kiểm tra công bằng |
+| `pipeline/explainability/` | Adapter Grad-CAM/Grad-CAM++ cho MIL (`layer4`, gradient của logit cả bag), top-k lát theo attention, hình vẽ trên lát gốc |
+| `pipeline/__main__.py` | CLI: `audit`, `split`, `check-leakage`, `train-xgb`, `train`, `evaluate`, `gradcam`, `memprobe`, `all` |
+| `tests/oasis_fixture.py`, `tests/pipeline_test.py` | Dữ liệu giả kiểu OASIS và 25 kiểm tra |
+| `docs/PIPELINE_OASIS.md`, `requirements-pipeline.txt` | Tài liệu (tiếng Việt), danh sách gói |
+
+**Sửa file cũ:**
+- `README.md`: thêm mục ngắn về pipeline mới; sửa các câu còn nói `App/model.h5` / `splits/split_seed42.csv` vẫn tồn tại.
+- `docs/LIMITATIONS.md`: cập nhật mục 1 và 5, thêm mục 6 về hạn chế của pipeline mới.
+- `.gitignore`: chỉ **thêm** `*.pt *.pth *.ckpt *.ubj *.safetensors *.onnx`.
+
+**Lỗi tìm ra khi tự kiểm thử, đã sửa trong code mới:**
+- Gộp tầng khi chia: một nhóm `nhãn|*` còn 1 người bị coi như cả nhãn chỉ có 1 người, nên lệnh `split` dừng. Giờ nhóm đó được gộp vào tầng lớn nhất cùng nhãn (tất định).
+- XGBoost với backbone không pretrained (config smoke): trunk lúc train và lúc evaluate được khởi tạo ngẫu nhiên khác nhau. Giờ trunk được dựng với seed cố định.
+- Checkpoint lưu số kiểu numpy, khiến `torch.load(weights_only=True)` có thể từ chối. Giờ meta/config được chuyển về kiểu JSON thuần trước khi lưu.
+- Các kiểm tra leakage và công bằng dùng `assert`, vốn bị `python -O` bỏ qua. Đổi sang raise `LeakageError` / `FairnessError`.
+- Spearman giữa điểm mô hình và tuổi báo p = 0 khi n = 3. Giờ chỉ báo p khi n ≥ 10.
+- Đường dẫn `/kaggle/...` bị nối thành `D:\kaggle\...` khi đọc trên Windows.
+
+**Kiểm thử:**
+- `python -m tests.pipeline_test`: **25/25 đạt** (khoảng 3 phút 20 giây, CPU). Nhóm kiểm tra quan trọng:
+  - Chống leakage: ba tập rời nhau; MR1/MR2 cùng tập; tất định; k-fold.
+  - Test tự cài leakage để kiểm tra bộ dò: một bản sao gần giống (A4 bắt được) và một file giống hệt (A3 bắt được).
+  - Tiền xử lý: CLAHE theo từng ảnh và nền = 0; giữ tỉ lệ; ROI không mất mô.
+  - Mô hình: bất biến với padding và thứ tự lát; chunk/checkpoint và grad accumulation cho đúng gradient (float64, sai lệch 4e-16); đóng băng stage và thống kê BN không đổi; overfit được tập nhỏ.
+  - Grad-CAM: khớp dạng đóng trên Mean-MIL; gradient tính trên đồ thị tách bằng hook trên toàn đồ thị (3 mô hình, layer4 và layer3); PyTorch khớp `compute_cams` của TF.
+  - E2E: `python -m pipeline all` trên dữ liệu giả, thêm run ablation CLAHE, đánh giá 2 lần cho kết quả giống hệt; memprobe.
+- Test hồi quy cũ:
+  - `tests.xai_test` 9/9.
+  - `tests.smoke_test` 11/11.
+  - `tests.run_notebooks --smoke`: 5 notebook chạy hết, file notebook không đổi.
+  - `tests.app_test` 5 đạt, 6 bỏ qua (do `weights/` và `data/Splitted/` đã xoá).
+- Ghi chú về float32: với ResNet50 khởi tạo ngẫu nhiên và BN đóng băng (config smoke), activation rất lớn, nên kiểm tra grad accumulation ở float32 lệch vì thứ tự cộng. Ở float64 thì khớp. Khi train thật, BN dùng thống kê ImageNet nên không gặp vấn đề này.
+
+**Lưu ý khi đọc kết quả sau này:**
+- Lọc age > 35 vẫn để lại nhiễu do tuổi: trong OASIS-1, mọi người có CDR > 0 đều trên 60 tuổi. Luôn đọc kết quả cùng baseline chỉ dùng tuổi và kiểm tra tuổi còn sót.
+- AttentionMS-Net ở đây là bản chuyển sang ResNet50 (multi-scale chiếu 256 chiều từ layer2/3/4 + CBAM trên layer4) và gộp lát bằng attention-MIL. Đây không phải bản tái lập của bài gốc (EfficientNet-B3).
+- Regex tên file `OAS1_xxxx_MRk_mpr-j_<lát>` là giả định. Chạy `audit` trên dữ liệu thật để xác nhận trước khi chia.
+
+Đã commit ở mục 2026-12-18 bên dưới.
+
+## 2026-12-18 — Chạy audit, chia tập và kiểm tra leakage trên OASIS-1 thật
+
+**Không sửa code.** Chỉ chạy ba lệnh đầu của pipeline trên dữ liệu thật và dọn dữ liệu thừa.
+
+**Dữ liệu:** bộ ảnh Kaggle *imagesoasis* (86.437 ảnh) đặt ở `data/oasis1/Data/`, file `oasis_cross-sectional.csv` ở `data/oasis1/`. Đã xoá `data/external/besga2020/` (234 MB, bộ ngoài của bài test hôm 2026-12-16; `python -m src.external_test` tải lại được) và thư mục `data/raw/` rỗng. Kết quả chấm Besga trong `outputs/external/` được giữ.
+
+**`audit`:**
+- 86.437/86.437 tên file khớp `data.filename_regex`; không thư mục lớp nào thiếu hay thừa; nhãn thư mục khớp CDR cho cả 347 người; không có file ảnh trùng.
+- Mọi ảnh đều 496×248, 3 kênh giống hệt nhau, 61 lát mỗi scan (lát 100–160).
+- Lọc age > 35 còn 225 người (NonDemented 144, Demented 81). Tuổi trung bình 65,2 so với 76,7: nhiễu do tuổi vẫn còn.
+
+**`split`** (file `splits/oasis1_patients_seed42.csv`, md5 `3e5b72f0ab3cf5f373f74d170f7cd42b`): train 144 / val 36 / test 45 người; test chỉ có 16 người Demented, nên khoảng tin cậy sẽ rộng.
+
+**`check-leakage`:** A1, A2, A3 (53.558 ảnh, không md5 trùng giữa các tập), A6 đạt; A4 không đánh dấu ai (nearest-train corr tối đa 0,939 so với ngưỡng cùng-người 0,981). Chép nhãn của bệnh nhân train giống nhất chỉ đạt balanced accuracy 0,51 trên test (bộ cũ: 99,7 % accuracy).
+
+**Sửa `.gitignore`:** dòng `data/` chặn mọi thư mục tên `data`, kể cả `pipeline/data/` (9 file), nên `git add` lúc đầu bỏ sót chúng và bản push sẽ thiếu mã chia tập, audit, leakage. Đổi thành `/data/` (chỉ thư mục dữ liệu ở gốc repo). Không còn thư mục `data` nào khác trong repo cần bị chặn (`outputs/` vẫn bị chặn riêng).
+
+**Chưa train.** Bước tiếp theo là train trên GPU Kaggle.

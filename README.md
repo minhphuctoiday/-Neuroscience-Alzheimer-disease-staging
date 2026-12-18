@@ -9,11 +9,35 @@ pipeline, retrains them on **one common data split**, and adds explainability (X
 come from that pipeline. The sections further down (from *Project Overview* on) describe the original project, and
 its *Model Performances* table holds the original authors' numbers.
 
+#### New: OASIS-1 pipeline with a patient-level split (PyTorch, `pipeline/`)
+
+The results below come from a dataset without patient IDs, split image by image, so they are probably optimistic
+(*Limitations*). The new pipeline starts again on **OASIS-1** (Kaggle *imagesoasis* + `oasis_cross-sectional.csv`):
+
+- the split is made on the **patient** table (age > 35, binary Demented / NonDemented, stratified by label x age)
+  before any image is read, and checked by assertions (disjoint patients, MR1/MR2 sessions together, no identical
+  image across splits, an identity probe);
+- four models on one ResNet50 backbone, evaluated per **patient** on the same test patients: frozen features +
+  XGBoost, mean-pooling MIL, attention MIL, and AttentionMS-Net adapted to ResNet50 (multi-scale projection + CBAM);
+- optional per-image CLAHE (ablation switch), no cropping, aspect ratio kept;
+- Grad-CAM / Grad-CAM++ at `layer4` with the same maths as `src/xai.py` (moved to `src/cam_core.py`), plus the
+  attention weights to pick the top slices.
+
+Status: code and tests done (`python -m tests.pipeline_test`, synthetic data); **not yet trained on the real data**.
+Everything is driven by `configs/*.yaml`. Details (in Vietnamese): [`docs/PIPELINE_OASIS.md`](docs/PIPELINE_OASIS.md).
+
+```bash
+.venv\Scripts\python -m pip install -r requirements-pipeline.txt
+.venv\Scripts\python -m tests.pipeline_test
+python -m pipeline all --config configs/oasis1.yaml [--config configs/kaggle.yaml]
+```
+
 #### What changed
 
-- **One data split for every model:** `splits/split_seed42.csv` (stratified 80/10/10, seed 42, md5 of every image).
-  The original notebooks each split the data themselves (the CNN with a different seed from the others), so the
-  models were not all tested on the same images.
+- **One data split for every model:** `splits/split_seed42.csv` (stratified 80/10/10, seed 42, md5 of every image;
+  removed on 2026-12-17 with the trained weights, `python -m src.split_data` rebuilds the same file). The original
+  notebooks each split the data themselves (the CNN with a different seed from the others), so the models were not
+  all tested on the same images.
 - **Shared code in `src/`** instead of copy-pasted cells:
   - validation and test images are never shuffled and are read together with their labels, so reports and
     confusion matrices line up;
@@ -118,8 +142,11 @@ on that page.
 | Path | Content |
 |---|---|
 | `src/` | shared code: config, split, data loading, models, training, evaluation, hybrid features, XAI |
-| `splits/split_seed42.csv` | the common train/val/test split |
-| `tests/` | smoke tests, notebook runner, XAI tests, app tests |
+| `splits/split_seed42.csv` | the common train/val/test split of the Keras pipeline (removed on 2026-12-17; `python -m src.split_data` rebuilds it) |
+| `pipeline/`, `configs/` | OASIS-1 PyTorch pipeline and its configuration (`docs/PIPELINE_OASIS.md`) |
+| `splits/oasis1_patients_seed42.csv` | patient-level OASIS-1 split, written by `python -m pipeline split` |
+| `requirements-pipeline.txt` | extra packages of the PyTorch pipeline |
+| `tests/` | smoke tests, notebook runner, XAI tests, app tests, `pipeline_test.py` + `oasis_fixture.py` (PyTorch pipeline) |
 | `App/` | Streamlit app: `streamlit_app.py` (pages), `app_core.py` (models, images, heatmaps, dashboard data), `charts.py`, `requirements.txt` (separate environment) |
 | `xai_gradcam/`, `xai_hybrid/` | XAI notebooks (T07/T08, T09) |
 | `docs/` | `MODEL_CONTRACT.md`, `LIMITATIONS.md`, `XAI.md` (in Vietnamese) |
@@ -134,7 +161,7 @@ on that page.
 - **Moderate Demented:** only 64 images in total (7 in the test set), so its per-class numbers are very uncertain.
 - **The app is a teaching tool, not a diagnostic one.** The models were trained on one preprocessed dataset; on
   MRI from other scanners or other preprocessing their predictions are unreliable, even when they look confident.
-  The original `App/model.h5` is kept in the repo but no longer used.
+  The original `App/model.h5` was removed on 2026-12-17 (unused, of unknown origin).
 
 Details: [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md).
 
@@ -194,7 +221,7 @@ The project utilizes the [Alzheimer MRI Preprocessed Dataset](https://www.kaggle
 ## Data Preprocessing and Augmentation
 
 > **Fork note:** this section describes the original pipeline. The rebuilt notebooks no longer use it: they read
-> the committed split (`splits/split_seed42.csv`) and do not shuffle validation/test images. See
+> the committed split (`splits/split_seed42.csv`, removed on 2026-12-17) and do not shuffle validation/test images. See
 > *Key Modifications & Extensions* at the top.
 
 In the initial steps of the project, the dataset of Alzheimer's disease brain MRI images undergoes preprocessing and augmentation to enhance the data quality and increase the robustness of the model. The following steps are performed:

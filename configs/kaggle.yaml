@@ -1,0 +1,42 @@
+# Kaggle GPU overlay (P100 16 GB or T4 16 GB):
+#   python -m pipeline <command> --config configs/oasis1.yaml --config configs/kaggle.yaml
+#
+# Inputs to attach to the notebook ("Add data"):
+#   - the image set "imagesoasis" (ninadaithal/imagesoasis): folder Data/ with the 4 class folders;
+#   - the OASIS-1 demographics CSV (oasis_cross-sectional.csv, columns ID, Age, CDR, ...), e.g. the dataset
+#     jboysen/mri-and-alzheimers, or the file from oasis-brains.org uploaded as your own dataset.
+#   Adjust the two paths below to the slugs you attached (Kaggle mounts them under /kaggle/input/<slug>/), and run
+#   `audit` first: it reports whether the folders and file names match data.filename_regex.
+# The split file stays in the repository (splits/, relative path): clone the repo into /kaggle/working and commit the
+# split once it is made, so every run and every machine uses the same patients.
+#
+# Memory (ResNet50 at 224, stem + layer1 frozen): with AMP fp16 and gradient checkpointing, one chunk of 16 slices
+# needs ~1-2 GB of activations; 4 bags x 16 slices per step stays well under 16 GB. Run `memprobe` first to confirm,
+# then raise batch_bags or lower grad_accum if there is room (effective batch = batch_bags x grad_accum bags).
+#
+# P100 note: recent PyTorch wheels may not ship kernels for the P100 (compute capability 6.0). If CUDA fails with
+# "no kernel image is available for execution on the device", choose the T4 accelerator or install a PyTorch build
+# that still supports sm_60. fp16 AMP works on both cards (T4 has tensor cores, P100 does not but still halves memory).
+_base_: oasis1.yaml
+
+paths:
+  data_root: /kaggle/input/imagesoasis/Data
+  metadata_csv: /kaggle/input/mri-and-alzheimers/oasis_cross-sectional.csv
+  output_dir: /kaggle/working/outputs/oasis1
+  weights_dir: /kaggle/working/weights/oasis1
+  cache_dir: /kaggle/working/.cache/oasis1
+
+model:
+  pretrained_path: null          # without internet: upload resnet50 ImageNet weights as a dataset and point here
+
+train:
+  device: cuda
+  amp: true
+  batch_bags: 4
+  grad_accum: 2
+  chunk_size: 16
+  grad_checkpoint: true
+  num_workers: 4                 # Kaggle notebooks have 4 CPU cores
+
+xgb:
+  extract_batch: 128

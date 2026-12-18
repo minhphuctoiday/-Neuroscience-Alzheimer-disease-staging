@@ -1,0 +1,172 @@
+# OASIS-1 pipeline: the ONE place for paths, sizes, labels, split ratios, preprocessing and hyper-parameters.
+#
+#   python -m pipeline <command> --config configs/oasis1.yaml [--config configs/kaggle.yaml] [--set a.b=value ...]
+#
+# Rules (checked by pipeline/config.py):
+# - overlays (--config ... with `_base_`) and --set may only change keys that exist in this file (typos fail loudly),
+#   except inside the free-form mappings listed in `_free_form_`;
+# - relative paths are resolved against the repository root; `{seed}` in a path is replaced by `seed`.
+
+_free_form_: [data.class_map, data.metadata.cdr_to_raw_class, xgb.grid]
+
+seed: 42
+
+paths:
+  data_root: data/oasis1/Data                            # folder holding the class folders of the Kaggle "imagesoasis" set
+  metadata_csv: data/oasis1/oasis_cross-sectional.csv     # OASIS-1 demographics (ID, Age, CDR, ...); needed for the age filter
+  split_csv: splits/oasis1_patients_seed{seed}.csv        # patient-level split, commit it to git
+  output_dir: outputs/oasis1
+  weights_dir: weights/oasis1
+  cache_dir: .cache/oasis1
+
+data:
+  image_extensions: [.jpg, .jpeg, .png]
+  # Applied to the file name WITHOUT extension. Named groups: the group named by `group_key` is the patient id (required);
+  # `session`, `scan` and `slice` are optional. Session (MR1/MR2) and scan (mpr-1..4) are deliberately NOT part of the
+  # patient id: the 20 OASIS-1 reliability subjects were re-imaged (MR2), and mpr-k are repeats of the same session.
+  filename_regex: '^(?P<patient>OAS1_\d{4})_(?P<session>MR\d+)_(?P<scan>mpr-\d+)_(?P<slice>\d+)$'
+  group_key: patient
+  strict_folders: true          # a folder with images that is not in class_map stops the pipeline
+  class_map:                    # raw class folder -> model class (checked against the real folders by `audit`)
+    Non Demented: NonDemented
+    Very mild Dementia: Demented
+    Mild Dementia: Demented
+    Moderate Dementia: Demented
+  classes: [NonDemented, Demented]   # label index = position; the number of classes is len(classes)
+  positive_class: Demented           # "positive" for sensitivity / specificity / F1 / AUC
+  metadata:
+    id_column: ID
+    id_regex: '^(?P<patient>OAS1_\d{4})_(?P<session>MR\d+)$'
+    age_column: Age
+    cdr_column: CDR
+    cdr_to_raw_class:            # CDR value -> expected raw class folder (consistency check of the Kaggle labels)
+      "0": Non Demented
+      "0.5": Very mild Dementia
+      "1": Mild Dementia
+      "2": Moderate Dementia
+    on_label_mismatch: error     # error | drop | warn: a patient whose folder disagrees with the CSV CDR
+    missing_cdr: keep            # keep (trust the folder label) | drop: patients without a CDR in the CSV
+
+cohort:
+  require_metadata: true         # stop if the metadata CSV is missing (the age filter needs it)
+  age_min: 35                    # keep age > 35 ...
+  age_min_inclusive: false       # ... strictly greater (age_min excluded)
+  age_max: null
+
+split:
+  method: holdout                # holdout | kfold   (both on the PATIENT table, stratified by label x age bin)
+  test_frac: 0.2
+  val_frac: 0.2                  # share of the patients left after taking the test set
+  n_folds: 5                     # kfold only
+  fold: 0                        # kfold only: index of the test fold
+  stratify_age_bins: [35, 50, 60, 70, 80, 200]   # bin edges (years); ignored without ages
+  min_stratum: 2                 # strata smaller than this are merged (label only) before splitting
+
+audit:
+  decode_sample: 2000            # images fully decoded for channel / intensity / foreground statistics (0 = all)
+  md5: true                      # md5 of every image (exact duplicates, also across patients)
+  foreground_threshold: 5        # grey level separating tissue from the black background
+
+leakage:
+  probe_slices: 8                # slices per patient for the near-duplicate / identity probe
+  probe_size: 32                 # side of the downsampled images compared by correlation
+  probe_action: warn             # warn | error when a val/test patient looks like a train patient
+
+preprocessing:
+  image_size: 224                # ResNet50 at its ImageNet size: layer4 = 7x7
+  roi:
+    mode: none                   # none: no crop at all (default) | foreground_bbox: drop black margins only
+    threshold: 5                 # foreground_bbox: every pixel above this grey level is kept (lossless for tissue)
+    margin: 0.05                 # foreground_bbox: extra margin, share of the box side
+  brain_mask_threshold: 10       # brain mask (smoothed intensity > threshold, holes filled), used by CLAHE
+  use_clahe: false               # ablation switch: run once with false, once with true
+  clahe:
+    clip_limit: 1.5              # low on purpose: CLAHE amplifies MRI background noise
+    tile_grid_size: [8, 8]
+    restore_background: true     # put the background back to 0 after CLAHE (see pipeline/preprocessing/clahe.py)
+  normalize:                     # fixed ImageNet constants of the torchvision weights: nothing is fitted on data
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+
+augmentation:                    # TRAIN split only; the same random transform for every slice of a bag
+  enabled: true
+  rotate_deg: 10
+  translate: 0.05                # share of the image side
+  scale: [0.95, 1.05]
+  hflip_prob: 0.0                # the two hemispheres are not symmetric: off by default
+  brightness: 0.1
+  contrast: 0.1
+
+bags:
+  train_slices: 16               # slices sampled per bag while training (one per equal-width bin of the scan)
+  eval_slices: 0                 # slices per scan at evaluation (0 = every slice); evenly spaced, deterministic
+  train_scan: random             # random | first: which scan of the patient feeds the training bag each epoch
+
+model:
+  name: attn_mil                 # xgb | mean_mil | attn_mil | attention_ms   (python -m pipeline train --model ...)
+  backbone: resnet50             # any torchvision ResNet (resnet18/34/50/101/152)
+  pretrained: true
+  pretrained_weights: IMAGENET1K_V2
+  pretrained_path: null          # local state_dict (.pth) instead of downloading (offline Kaggle)
+  freeze: [stem, layer1]         # frozen stages (run without autograd: saves activation memory)
+  freeze_bn: true                # BatchNorm keeps its ImageNet statistics (bags of 1-2 patients would bias them)
+  embed_dim: 512                 # mean_mil / attn_mil: projection of the 2048-d GAP feature (null = raw GAP)
+  dropout: 0.25
+  attention_dim: 128             # gated attention pooling
+  ms:                            # attention_ms: AttentionMS-Net (multi-scale projection + CBAM) on the ResNet stages
+    stages: [layer2, layer3, layer4]
+    proj_dim: 256
+    cbam_stage: layer4
+    cbam_reduction: 16
+    cbam_kernel: 7
+    pooling: attention           # attention | mean: slice pooling of the bag
+
+xgb:                             # model "xgb": frozen ImageNet ResNet50 features, pooled per patient, then XGBoost
+  feature_stage: layer4
+  feature_pool: [mean]           # any of mean, max (concatenated)
+  grid:
+    max_depth: [2, 3, 4]
+    learning_rate: [0.03, 0.1]
+    min_child_weight: [1, 3]
+  n_estimators: 2000
+  early_stopping_rounds: 50
+  subsample: 0.8
+  colsample_bytree: 0.5
+  extract_batch: 64
+
+train:
+  device: auto                   # auto | cpu | cuda
+  epochs: 30
+  batch_bags: 4                  # bags (patients) per step
+  grad_accum: 2                  # effective batch = batch_bags x grad_accum bags
+  lr_head: 1.0e-4
+  lr_backbone: 1.0e-5
+  weight_decay: 1.0e-4
+  warmup_epochs: 1
+  grad_clip: 1.0
+  amp: auto                      # auto = fp16 autocast + GradScaler on CUDA, off on CPU | true | false
+  chunk_size: 16                 # slices per backbone forward: bounds activation memory
+  grad_checkpoint: true          # recompute each chunk in backward: activation memory ~ one chunk, whatever N
+  class_weighting: balanced      # balanced | none (weights from the TRAIN patients)
+  early_stopping:
+    patience: 6                  # epochs without a better patient-level val AUC
+  num_workers: 2
+  max_train_steps: 0             # 0 = no limit (tests use a small number)
+  deterministic: true
+
+run:
+  name_template: '{model}_{clahe}_s{seed}'   # checkpoint / output name; {clahe} = clahe | noclahe
+
+evaluation:
+  runs: []                       # run names to compare; [] = every run in weights_dir
+  threshold: youden              # youden (chosen on VAL) | fixed
+  fixed_threshold: 0.5
+  bootstrap: 2000
+  models: [xgb, mean_mil, attn_mil, attention_ms]   # what `python -m pipeline all` trains
+
+explain:
+  target_layer: layer4           # last conv stage of the ResNet (any stage name works)
+  split: test
+  n_patients: 8                  # balanced over the true classes, chosen with `seed`
+  top_k_slices: 3
+  methods: [Grad-CAM, Grad-CAM++]

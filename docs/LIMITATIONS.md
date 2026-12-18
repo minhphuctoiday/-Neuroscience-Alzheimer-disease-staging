@@ -24,7 +24,8 @@ Tài liệu này ghi lại những hạn chế khách quan, cần nêu trong bá
 **Cách trình bày trong báo cáo:**
 - Gọi các con số là "độ chính xác trên tập test chia theo ảnh", không gọi là "độ chính xác chẩn đoán".
 - Nêu rõ cần kiểm chứng trên dữ liệu chia theo bệnh nhân, ví dụ OASIS hoặc ADNI có mã bệnh nhân, trước khi rút ra kết luận lâm sàng.
-- So sánh giữa các mô hình vẫn có ý nghĩa tương đối, vì mọi mô hình dùng **cùng một** cách chia dữ liệu (`splits/split_seed42.csv`).
+- So sánh giữa các mô hình vẫn có ý nghĩa tương đối, vì mọi mô hình dùng **cùng một** cách chia dữ liệu (`splits/split_seed42.csv`; file này đã xoá ngày 2026-12-17 cùng các trọng số cũ, chạy `python -m src.split_data` sẽ tạo lại đúng file đó).
+- Pipeline mới trên OASIS-1 (`pipeline/`, mục 6) chia theo **bệnh nhân** để khắc phục hạn chế này.
 
 ## 2. Lớp Moderate quá ít ảnh
 
@@ -46,8 +47,20 @@ Tài liệu này ghi lại những hạn chế khách quan, cần nêu trong bá
 
 ## 5. App Streamlit (`App/`)
 
-- App đã viết lại (2026-12-16): nó dùng 4 mô hình của pipeline trong `weights/` và số liệu trong `outputs/`, **không** dùng `App/model.h5` nữa.
-- `App/model.h5` vẫn để trong repo từ bản gốc. Kiến trúc của nó (`Dense 32 → 16 → 4`) **không khớp** với notebook CNN trong repo, nên không biết nó được train bằng code nào, trên cách chia dữ liệu nào. Không dùng mô hình này để báo cáo kết quả.
+- App đã viết lại (2026-12-16): nó dùng 4 mô hình Keras của pipeline cũ trong `weights/` và số liệu trong `outputs/`.
+- `App/model.h5` (mô hình gốc, kiến trúc `Dense 32 → 16 → 4` không khớp notebook CNN nào trong repo, không rõ train bằng code nào) đã **xoá** ngày 2026-12-17. Cùng ngày, `weights/` cũng bị xoá, nên app không dự đoán được cho đến khi có lại trọng số (train lại pipeline cũ, hoặc lấy từ thư mục chung của nhóm).
 - App là công cụ học tập, **không dùng để chẩn đoán**. Ảnh tải lên từ nguồn khác (máy chụp khác, cách tiền xử lý khác, ảnh màu, ảnh chụp màn hình) khác phân bố với dữ liệu train: app đổi ảnh về xám 128×128 như pipeline, nhưng dự đoán trên những ảnh đó không đáng tin, kể cả khi xác suất gần 100%.
 - Heatmap trong app tô vùng ảnh mà phương pháp **ước lượng** là mô hình dùng, không phải nguyên nhân gây bệnh hay vị trí tổn thương. Ước lượng này có thể sai: với ResNet50/VGG16, che vùng được tô không làm dự đoán thay đổi rõ hơn so với che một vùng ngẫu nhiên (xem mục 4 và `docs/XAI.md`). Kiểm tra độ tin cậy mới chạy cho ResNet50/VGG16 (T07/T08) và CNN + XGBoost (T09); Grad-CAM của CNN chưa được kiểm tra, app ghi rõ điều đó.
 - App chạy trong môi trường riêng (`App/requirements.txt`): Streamlit 1.60 là bản mới nhất cài được cùng TensorFlow 2.15 (protobuf < 5), và cần starlette < 1.8.
+
+## 6. Pipeline OASIS-1 (`pipeline/`, chưa huấn luyện trên dữ liệu thật)
+
+- **Nhiễu do tuổi:** trong OASIS-1, mọi người có CDR > 0 đều trên 60 tuổi. Lọc `age > 35` loại nhóm trẻ chỉ có ở lớp NonDemented, nhưng chênh lệch tuổi giữa hai lớp vẫn còn. Mô hình có thể học "tuổi của não" thay vì dấu hiệu bệnh. Vì vậy kết quả luôn được báo cáo kèm:
+  - SMD tuổi theo từng split (`split_report.json`);
+  - baseline "chỉ biết tuổi";
+  - tương quan giữa điểm mô hình và tuổi trong từng lớp.
+- **Ít bệnh nhân:** đơn vị thống kê là người, không phải lát cắt. Tập test chỉ có khoảng vài chục người, nên khoảng tin cậy sẽ rộng. Muốn so sánh mô hình thì dùng bootstrap ghép cặp (ΔAUC, Holm), không so điểm số đơn lẻ.
+- **Nhãn:** gộp Very mild / Mild / Moderate (CDR 0,5–2) thành Demented. CDR 0,5 là mức rất nhẹ, ranh giới với NonDemented không rõ ràng.
+- **AttentionMS-Net** ở đây là bản chuyển sang ResNet50 (bài gốc dùng EfficientNet-B3), gộp lát bằng attention-MIL. Đây không phải bản tái lập, nên không so trực tiếp với số liệu của bài báo.
+- **Grad-CAM++:** công thức dạng đóng chỉ chính xác với Mean-MIL; với attention và CBAM nó là xấp xỉ. Ở 224 px, `layer4` chỉ có 7×7 nên heatmap thô. Trọng số attention cho biết lát nào được mô hình dùng, **không** phải lát nào có bệnh.
+- **Kiểm tra danh tính (A4)** chỉ so ảnh đã thu nhỏ bằng tương quan. Nó bắt được bản sao hoặc gần-bản-sao, nhưng không chứng minh được rằng không có người nào xuất hiện hai lần dưới hai mã khác nhau.
