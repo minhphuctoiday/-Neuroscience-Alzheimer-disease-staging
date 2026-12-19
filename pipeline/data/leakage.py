@@ -98,15 +98,15 @@ def identity_probe(root, slices: pd.DataFrame, k: int, size: int) -> dict:
            "flagged": flagged.to_dict("records")}
     if thr is None:
         out["note"] = "fewer than 5 patients with 2 scans: no same-person reference, nothing flagged"
-    from sklearn.metrics import roc_auc_score
+    from sklearn.metrics import balanced_accuracy_score
     for s in SPLITS:
         if s == TRAIN:
             continue
         part = nn[nn["split"] == s]
-        if len(part) and part["label"].nunique() == 2:
+        if len(part) and part["label"].nunique() >= 2:     # any number of classes; chance = 1 / n_classes
             out[f"copy_nearest_label_{s}"] = {
                 "accuracy": float((part["label"] == part["nearest_label"]).mean()),
-                "balanced_accuracy": float(roc_auc_score(part["label"], part["nearest_label"]))}
+                "balanced_accuracy": float(balanced_accuracy_score(part["label"], part["nearest_label"]))}
     return out
 
 

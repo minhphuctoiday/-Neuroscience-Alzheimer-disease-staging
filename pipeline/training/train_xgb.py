@@ -23,7 +23,7 @@ from sklearn.metrics import log_loss, roc_auc_score
 from sklearn.utils.class_weight import compute_sample_weight
 from torch.utils.data import DataLoader
 
-from pipeline.config import Cfg, run_name, save_resolved, section_hash
+from pipeline.config import Cfg, positive_index, run_name, save_resolved, section_hash
 from pipeline.constants import TRAIN, VAL
 from pipeline.data.datasets import SliceDataset
 from pipeline.data.prepare import Prepared, load_prepared
@@ -92,7 +92,7 @@ def train_xgb(cfg: Cfg, log=print):
     seed_everything(cfg.seed, cfg.train.deterministic)
     device = resolve_device(cfg.train.device)
     classes = list(cfg.data.classes)
-    pos, k = classes.index(cfg.data.positive_class), len(classes)
+    pos, k = positive_index(cfg), len(classes)
     name = run_name(cfg, XGB_ARCH)
     run_dir = cfg.path("output_dir") / "runs" / name
     save_resolved(cfg, run_dir / "config.yaml")
@@ -113,7 +113,11 @@ def train_xgb(cfg: Cfg, log=print):
         clf = xgb.XGBClassifier(**common, **params)
         clf.fit(Xtr, ytr, sample_weight=w_tr, eval_set=[(Xva, yva)], sample_weight_eval_set=[w_va], verbose=False)
         p = clf.predict_proba(Xva)
-        auc = roc_auc_score((yva == pos).astype(int), p[:, pos]) if len(np.unique(yva)) > 1 else float("nan")
+        if k == 2:
+            auc = roc_auc_score((yva == pos).astype(int), p[:, pos]) if len(np.unique(yva)) > 1 else float("nan")
+        else:  # ordered classes: mean cumulative AUC, as for the MIL models
+            from pipeline.evaluation.multiclass import cumulative_auc
+            auc = cumulative_auc(yva, p)
         row = {**params, "best_iteration": int(clf.best_iteration), "val_auc": float(auc),
                "val_logloss": float(log_loss(yva, p, labels=list(range(k))))}
         results.append(row)
@@ -127,7 +131,8 @@ def train_xgb(cfg: Cfg, log=print):
     booster.save_model(str(path))
     pd.DataFrame(results).to_csv(run_dir / "grid.csv", index=False)
     meta = {"run": name, "kind": "xgb", "model": XGB_ARCH, "classes": classes,
-            "positive_class": cfg.data.positive_class, "seed": cfg.seed, "split_md5": prepared.split_md5,
+            "positive_class": cfg.data.positive_class, "label_scheme": cfg.data.label_scheme, "seed": cfg.seed,
+            "split_md5": prepared.split_md5,
             "manifest_md5": prepared.manifest_md5, "preprocessing_hash": section_hash(cfg, "preprocessing"),
             "use_clahe": bool(cfg.preprocessing.use_clahe), "best_params": row, "n_features": int(Xtr.shape[1]),
             "env": environment(), "created": datetime.datetime.now().isoformat(timespec="seconds"),

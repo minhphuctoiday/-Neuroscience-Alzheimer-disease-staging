@@ -5,7 +5,9 @@
 # Rules (checked by pipeline/config.py):
 # - overlays (--config ... with `_base_`) and --set may only change keys that exist in this file (typos fail loudly),
 #   except inside the free-form mappings listed in `_free_form_`;
-# - relative paths are resolved against the repository root; `{seed}` in a path is replaced by `seed`.
+# - relative paths are resolved against the repository root; {seed}, {labels} (data.label_scheme), {fold} and
+#   {n_folds} (k-fold) in a path are replaced.
+# - labels: 3 ordered classes (CDR 0 / 0.5 / >= 1). The binary task of v1-v2 is configs/binary.yaml (an overlay).
 
 _free_form_: [data.class_map, data.metadata.cdr_to_raw_class, xgb.grid]
 
@@ -14,13 +16,13 @@ seed: 42
 paths:
   data_root: data/oasis1/Data                            # folder holding the class folders of the Kaggle "imagesoasis" set
   metadata_csv: data/oasis1/oasis_cross-sectional.csv     # OASIS-1 demographics (ID, Age, CDR, ...); needed for the age filter
-  split_csv: splits/oasis1_patients_seed{seed}.csv        # patient-level split, commit it to git
-  output_dir: outputs/oasis1
-  weights_dir: weights/oasis1
+  split_csv: splits/oasis1_{labels}_patients_seed{seed}.csv   # patient-level split, commit it to git
+  output_dir: outputs/oasis1_{labels}
+  weights_dir: weights/oasis1_{labels}
   cache_dir: .cache/oasis1
   # split.method: kfold only. Each fold is a run of its own (own split file, own weights, own evaluation); the pooled
   # out-of-fold results of all folds go to cv_summary_subdir. cache_dir is shared by the folds.
-  split_csv_kfold: splits/oasis1_kfold{n_folds}_seed{seed}_fold{fold}.csv
+  split_csv_kfold: splits/oasis1_{labels}_kfold{n_folds}_seed{seed}_fold{fold}.csv
   cv_subdir: cv{n_folds}/fold{fold}        # appended to output_dir and weights_dir
   cv_summary_subdir: cv{n_folds}/pooled    # appended to output_dir
 
@@ -32,13 +34,16 @@ data:
   filename_regex: '^(?P<patient>OAS1_\d{4})_(?P<session>MR\d+)_(?P<scan>mpr-\d+)_(?P<slice>\d+)$'
   group_key: patient
   strict_folders: true          # a folder with images that is not in class_map stops the pipeline
+  # Labels: the CDR stages of the 4 Kaggle folders, merged into 3 ORDERED classes (order matters: model.head ordinal).
+  # Moderate (CDR 2) has 2 patients in OASIS-1, too few to be a class: it joins Mild (CDR 1).
+  label_scheme: cdr3            # name of this label definition; goes into file names ({labels} in paths)
   class_map:                    # raw class folder -> model class (checked against the real folders by `audit`)
     Non Demented: NonDemented
-    Very mild Dementia: Demented
-    Mild Dementia: Demented
-    Moderate Dementia: Demented
-  classes: [NonDemented, Demented]   # label index = position; the number of classes is len(classes)
-  positive_class: Demented           # "positive" for sensitivity / specificity / F1 / AUC
+    Very mild Dementia: VeryMild
+    Mild Dementia: MildModerate
+    Moderate Dementia: MildModerate
+  classes: [NonDemented, VeryMild, MildModerate]   # label index = position = severity order (CDR 0, 0.5, >= 1)
+  positive_class: null          # 2 classes: the "positive" class of sensitivity / AUC; 3+: unused (null)
   metadata:
     id_column: ID
     id_regex: '^(?P<patient>OAS1_\d{4})_(?P<session>MR\d+)$'
@@ -109,6 +114,8 @@ bags:
 
 model:
   name: attn_mil                 # xgb | mean_mil | attn_mil | attention_ms   (python -m pipeline train --model ...)
+  head: ordinal                  # MIL output layer. ordinal: one severity score + ordered cut-points (cumulative-link,
+                                 # proportional odds), trained by its likelihood; softmax: one logit per class
   backbone: resnet50             # any torchvision ResNet (resnet18/34/50/101/152)
   pretrained: true
   pretrained_weights: IMAGENET1K_V2
@@ -146,6 +153,9 @@ train:
   grad_accum: 2                  # effective batch = batch_bags x grad_accum bags
   lr_head: 1.0e-4
   lr_backbone: 1.0e-5
+  lr_cutpoints: 3.0e-3           # ordinal head only: its K-1 cut-points (they must move ~1-3 logits; at lr_head they
+                                 # would stay frozen and the middle class would never be predicted). Chosen on
+                                 # synthetic features (v3 log), not on OASIS data
   weight_decay: 1.0e-4
   warmup_epochs: 1
   grad_clip: 1.0
@@ -154,7 +164,8 @@ train:
   grad_checkpoint: true          # recompute each chunk in backward: activation memory ~ one chunk, whatever N
   class_weighting: balanced      # balanced | none (weights from the TRAIN patients)
   early_stopping:
-    patience: 6                  # epochs without a better patient-level val AUC
+    patience: 6                  # epochs without a better patient-level val AUC (mean of the cumulative AUCs
+                                 # P(y >= k) over k; with 2 classes this is the ordinary AUC)
   num_workers: 2
   max_train_steps: 0             # 0 = no limit (tests use a small number)
   deterministic: true

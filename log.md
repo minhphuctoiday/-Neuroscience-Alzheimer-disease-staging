@@ -419,3 +419,90 @@ Bước tiếp theo: đánh giá k-fold theo bệnh nhân trên cả 225 ngườ
 **Đã tạo trên dữ liệu thật 5 file split fold** (`splits/oasis1_kfold5_seed42_fold0..4.csv`, chỉ đọc tên file, không train): mỗi fold test 45 người (người bệnh 16 / 15 / 17 / 17 / 16, tổng 81), train 144, val 36; 5 tập test rời nhau và phủ đủ 225 người; tuổi trung bình của nhóm bệnh trong test các fold 75,4–77,9 và của nhóm khoẻ 64,7–65,6. Cần commit các file này để Kaggle dùng đúng cùng một cách chia.
 
 **Lưu ý:** điểm gộp đến từ 5 mô hình khác nhau nên thang điểm không giống hệt (in kèm AUC từng fold); các fold train trên tập chồng lấn nên không độc lập hoàn toàn. Lệnh trên dữ liệu thật chưa chạy: ước mỗi fold khoảng 1–1,5 giờ trên Kaggle T4.
+
+## 2026-12-19 — Version 3: 3 nhãn có thứ tự (NonDemented / VeryMild / MildModerate)
+
+**Yêu cầu:** gộp Mild và Moderate thành một lớp; bài toán có 3 nhãn: không bệnh (CDR 0), rất nhẹ (CDR 0,5), nhẹ–trung bình (CDR ≥ 1). Nghiên cứu cách xử lý cho kết quả tốt nhất, sửa code, rồi báo ngưỡng chỉ số để coi mô hình là hiệu quả. Version 2 là commit `5f15a11` (k-fold 2 nhãn, tag cục bộ `v2-kfold-binary`, chưa push tag).
+
+**Nghiên cứu → quyết định** (chốt trước khi chạy trên dữ liệu thật, không chỉnh theo kết quả):
+- Cohort sau lọc tuổi có 144 / 58 / 23 người (Moderate chỉ 2 người, nên gộp vào Mild). Lớp nhỏ nhất chỉ 23 người, mỗi fold test có 3–5 người.
+- Các bài chia theo người trên OASIS-1 (Yagis 2021; arXiv 2603.17304; J. Imaging 2026, 12(8):352) cho mức trung thực khoảng: CN vs có suy giảm AUC 0,64–0,78, CN vs CDR 0,5 AUC ≈ 0,60, CDR 0,5 vs ≥ 1 AUC ≈ 0,60, balanced accuracy từng cặp 0,57–0,67. Kết quả 95–99 % thường do chia theo lát cắt (leakage).
+- 3 lớp là các mức CDR **có thứ tự**, nên head MIL mặc định là **ordinal** (cumulative-link / proportional odds, giống CORAL: một điểm mức độ, các ngưỡng cắt có thứ tự). Lớp 23 người học chung hướng điểm với ranh giới CDR 0 | ≥ 0,5 thay vì có trọng số riêng.
+- Loss: cross-entropy có trọng số lớp cân bằng (như cũ). Dừng sớm và chọn grid XGBoost theo trung bình các AUC tích luỹ `P(y ≥ 1)`, `P(y ≥ 2)` trên val (với 2 lớp đúng bằng AUC cũ).
+- Quyết định = argmax, **không dò ngưỡng** (val chỉ có ~4 người MildModerate). Chỉ số chính: balanced accuracy (đoán mò 0,333) và QWK (đoán mò 0). Phụ: AUC "có suy giảm" `P(y ≥ 1)`, AUC lớp kề nhau, macro AUC, recall từng lớp, ma trận nhầm lẫn. Baseline chỉ dùng tuổi: hồi quy logistic đa lớp (trọng số lớp cân bằng, fit trên train). Bootstrap phân tầng theo lớp, so cặp ghép cặp, Holm.
+- K-fold gộp là giao thức chính cho 3 nhãn.
+
+**File mới:**
+- `configs/binary.yaml`: overlay cho bài toán 2 nhãn của v1/v2 (`label_scheme: binary`, `positive_class: Demented`, `model.head: softmax`). Dùng: `--config configs/oasis1.yaml --config configs/binary.yaml [--config configs/kaggle.yaml]`.
+- `pipeline/evaluation/multiclass.py`: chỉ số đa lớp có thứ tự (balanced accuracy, QWK, macro-F1, MAE, AUC tích luỹ / lớp kề / macro OvR, AUC có suy giảm hiệu chỉnh tuổi), bootstrap phân tầng ghép cặp, Holm, baseline tuổi đa lớp, Spearman điểm mức độ–tuổi trong từng lớp, bảng và markdown.
+
+**File sửa:**
+- `configs/oasis1.yaml`: 3 lớp, `label_scheme: cdr3`, `positive_class: null`, `model.head: ordinal`; đường dẫn có `{labels}` (`splits/oasis1_cdr3_*.csv`, `outputs/oasis1_cdr3`, `weights/oasis1_cdr3`). `configs/kaggle.yaml`, `configs/smoke.yaml`: đường dẫn có `{labels}`.
+- `pipeline/config.py`: placeholder `{labels}`; kiểm `label_scheme` (chỉ chữ, số, `_`, `-`) và `model.head`; `positive_class` bắt buộc khi 2 lớp, null hoặc thuộc `classes` khi 3+ lớp; một file config chỉ áp một lần (để `_base_` của `kaggle.yaml` không ghi đè `binary.yaml`); hàm `positive_index`.
+- `pipeline/models/heads.py`: `OrdinalHead` (trả log xác suất từng lớp, tính ổn định số; float32, giữ float64 nếu đầu vào float64; ngưỡng khởi tạo để mọi lớp có xác suất 1/K), `make_head`; `MILModel(head=...)`, `MILModel.cutpoint_parameters()`. `pipeline/models/factory.py`: truyền `model.head` (checkpoint cũ không có khoá này → softmax).
+- `pipeline/training/engine.py`: `make_optimizer` thêm nhóm `cutpoints` (lr `train.lr_cutpoints`, không weight decay) cho head ordinal. `configs/oasis1.yaml`: `train.lr_cutpoints: 3.0e-3`.
+- `pipeline/evaluation/patient_eval.py`: `aggregate_bags` gộp thêm `label_idx` và `p_0..p_{K-1}`.
+- `pipeline/training/train_mil.py`, `train_xgb.py`: `positive_index`; với 3+ lớp theo dõi AUC tích luỹ, ghi `val_bal_acc`, `val_qwk` vào history; meta ghi `label_scheme`, `head`.
+- `pipeline/evaluation/compare.py`: với 3+ lớp gọi `evaluate_runs_multiclass` (dự đoán lưu `y_true` = chỉ số lớp và `p_0..p_2`); kiểm thêm mỗi run được train cho đúng danh sách lớp của config.
+- `pipeline/evaluation/cv_pool.py`: gộp k-fold 3+ lớp (`pooled_summary_multiclass`, chỉ số từng fold, baseline tuổi fit lại trên train của từng fold); kiểm `y_true` khớp nhãn trong file split.
+- `pipeline/data/leakage.py`: phép thử "chép nhãn người train giống nhất" dùng `balanced_accuracy_score` (đúng cho mọi số lớp; với 2 lớp cho cùng giá trị). `pipeline/data/prepare.py`: báo cáo tuổi với 3 lớp so SMD nhóm có suy giảm với nhóm không bệnh.
+- `pipeline/explainability/gradcam_mil.py`: chỉ sửa docstring (với head ordinal, điểm của bag là log p_c).
+- `tests/pipeline_test.py`: test chạy mặc định 3 lớp; thêm `check_ordinal_head`, `check_multiclass_metrics`, `check_cv_pooled_multiclass`, `check_end_to_end_cli_binary`; cập nhật các test về nhãn, split, đường dẫn, mô hình, E2E.
+- `docs/PIPELINE_OASIS.md` (nhãn, head, mục 5c, tiêu chí hiệu quả, lệnh), `README.md`.
+
+**Đổi tên file 2 nhãn** (`git mv`, nội dung và md5 không đổi): `splits/oasis1_patients_seed42.csv` → `splits/oasis1_binary_patients_seed42.csv`, `splits/oasis1_kfold5_seed42_fold<k>.csv` → `splits/oasis1_binary_kfold5_seed42_fold<k>.csv`. Trên máy: `outputs/oasis1` → `outputs/oasis1_binary`, `weights/oasis1` → `weights/oasis1_binary` (không nằm trong git). Kết quả k-fold 2 nhãn chạy bằng code v2 trên Kaggle nằm ở `/kaggle/working/outputs/oasis1/...`; khi tải về đặt vào `outputs/oasis1_binary/`.
+
+**Đã tạo trên dữ liệu thật** (chỉ đọc tên file và CSV, không train):
+- `splits/oasis1_cdr3_patients_seed42.csv` (md5 `09f1370af923e0122b15dbb6f4040576`): train 144 / val 36 / test 45 người; test có 29 / 12 / 4 người theo 3 lớp.
+- `splits/oasis1_cdr3_kfold5_seed42_fold0..4.csv`: mỗi fold test 45 người; MildModerate trong test 3 / 5 / 5 / 5 / 5, VeryMild 11 / 10 / 12 / 12 / 13. Đã kiểm: 5 file cùng một cột `cv_fold`, các tập test rời nhau và phủ đủ 225 người, A1/A2 đạt cho cả 6 file. Nhãn khớp CDR (CDR 0,5 → VeryMild 58; CDR 1 và 2 → MildModerate 21 + 2; 26 người NonDemented không có CDR được giữ theo nhãn thư mục như v1).
+- File split 2 nhãn vẫn được dùng lại đúng (md5 `3e5b72f0…` không đổi).
+
+**Lỗi tìm ra khi chạy test, đã sửa trong cùng lần này:** bản đầu của `OrdinalHead` khởi tạo hai ngưỡng cắt cách nhau 1 logit và cho chúng học với `lr_head = 1e-4`. Xác suất lớp giữa bị chặn bởi khoảng cách hai ngưỡng (`≤ 1 − 2·sigmoid(−khoảng/2)`), và lớp giữa chỉ thắng argmax khi khoảng > 2 ln 2 ≈ 1,39. Với Adam ở lr 1e-4, sau khoảng 300 bước ngưỡng chỉ dịch chừng 0,03, nên mô hình **không bao giờ đoán VeryMild**: bản smoke cho recall VeryMild = 0 ở cả 3 mô hình MIL, và `check_tiny_overfit` không đạt. Sửa: khởi tạo đều (b = ±ln 2) và learning rate riêng cho ngưỡng.
+
+Chọn `lr_cutpoints` trên **đặc trưng giả lập** (không dùng dữ liệu OASIS): 144 người 92/37/15 như train của một fold, đặc trưng 256 chiều có tín hiệu dọc một trục mức độ, lớp embedding + head, AdamW lr 1e-4, cosine, 360 bước, batch 8, CE có trọng số lớp cân bằng, chấm trên 940 người giả; trung bình 6 seed:
+
+| tín hiệu | head | balanced acc. | QWK | recall Non / VeryMild / MildMod |
+|---|---|---|---|---|
+| yếu | softmax | 0,400 | 0,214 | 0,73 / 0,27 / 0,19 |
+| yếu | ordinal, lr cut 1e-3 | 0,425 | 0,245 | 0,78 / 0,12 / 0,37 |
+| yếu | ordinal, lr cut 3e-3 | 0,419 | 0,266 | 0,78 / 0,27 / 0,21 |
+| yếu | ordinal, lr cut 1e-2 | 0,403 | 0,255 | 0,77 / 0,38 / 0,06 |
+| vừa | softmax | 0,471 | 0,387 | 0,75 / 0,33 / 0,34 |
+| vừa | ordinal, lr cut 1e-3 | 0,541 | 0,450 | 0,80 / 0,16 / 0,66 |
+| vừa | ordinal, lr cut 3e-3 | 0,523 | 0,484 | 0,80 / 0,35 / 0,42 |
+| vừa | ordinal, lr cut 1e-2 | 0,485 | 0,468 | 0,80 / 0,50 / 0,15 |
+| mạnh | softmax | 0,584 | 0,589 | 0,80 / 0,39 / 0,56 |
+| mạnh | ordinal, lr cut 1e-3 | 0,657 | 0,655 | 0,85 / 0,18 / 0,94 |
+| mạnh | ordinal, lr cut 3e-3 | 0,710 | 0,732 | 0,85 / 0,44 / 0,84 |
+| mạnh | ordinal, lr cut 1e-2 | 0,700 | 0,748 | 0,87 / 0,69 / 0,53 |
+
+Chọn 3e-3: recall 3 lớp cân bằng nhất, BA và QWK cao nhất hoặc gần cao nhất ở mọi mức tín hiệu. Lưu ý: dữ liệu giả có đúng một trục mức độ, đúng giả định của mô hình thứ bậc, nên phần "ordinal hơn softmax" ở đây chỉ để tham khảo, không phải bằng chứng trên MRI thật. Head softmax vẫn dùng được bằng `--set model.head=softmax`.
+
+**Kiểm thử:** `python -m tests.pipeline_test` **33/33 đạt** (16 phút trên CPU), gồm 4 test mới và E2E cho cả 3 nhãn (`all`, `cv` 3 fold, chạy lại, gộp lặp lại cho kết quả giống hệt) lẫn 2 nhãn (`all` với `configs/binary.yaml`). Trên dữ liệu smoke (ResNet ngẫu nhiên, 2 epoch, 23 người), các mô hình MIL vẫn đoán gần như một lớp. Đây là cấu hình kiểm thử, không phải train; khả năng học cả 3 lớp được kiểm bằng `check_tiny_overfit` (6 bag, 2 mỗi lớp, cả hai head đều học thuộc).
+
+**Chưa làm:** chưa train trên dữ liệu thật; chưa commit, chưa push (Kaggle clone code từ GitHub nên cần push trước khi chạy v3 trên Kaggle).
+
+## 2026-12-19 — Thêm `version.md`
+
+File mới ở gốc repo, mô tả base ban đầu (bản gốc HealthCoder và bản nhóm viết lại) và thay đổi, lý do, kết quả của version 1, 2, 3. Không sửa code.
+
+Số liệu version 2 (k-fold 2 nhãn, chạy trên Kaggle) lấy từ log do người dùng dán: AUC gộp và AUC từng fold là số in trong log; balanced accuracy gộp tính lại từ sensitivity/specificity của 5 fold (quy ra số người đúng trên 81 người bệnh và 144 người khoẻ); baseline tuổi từng fold tính lại trên máy từ file split (md5 của 5 file khớp với log Kaggle). Chưa có `cv_comparison.md` của lần chạy này nên chưa có AUC hiệu chỉnh tuổi và so sánh ghép cặp.
+
+## 2026-12-19 — Ghi kết quả version 2 và kiểm tra lại version 3
+
+Không sửa code trong `pipeline/`.
+
+**Kết quả version 2** (chạy lại trên Kaggle từ commit `5f15a11`, kèm script đo train/val/test; nguồn là log người dùng dán):
+- `results/v2_kfold5_seed42/cv_comparison.md` và `metrics_3_splits.md`: trích nguyên văn từ log.
+- `version.md`: thay phần kết quả và "Còn thiếu" của version 2 bằng số đầy đủ (số người bỏ sót và báo nhầm, AUC hiệu chỉnh tuổi, so với mốc tuổi, AUC trên 3 tập). Mọi số trong bảng đã được đối chiếu tự động với hai file trên.
+- `README.md`, `docs/PIPELINE_OASIS.md`: cập nhật trạng thái version 2 (trước đó ghi là chưa chạy trên dữ liệu thật).
+- Hai lần chạy version 2 trên Kaggle trùng nhau cả 352/352 dòng log (bỏ giờ và số giây), nên pipeline tái lập được trên cùng loại máy.
+
+**Kiểm tra lại version 3:**
+- `python -m tests.pipeline_test`: **33/33 đạt**.
+- 6 file split `cdr3` trên dữ liệu thật: 225 người, các tập test rời nhau, nhãn không lệch CDR (26 người không có CDR giữ nhãn thư mục). Git lưu đúng từng byte, nên md5 trên Kaggle sẽ trùng với trên máy.
+- Chạy `cv` đủ 5 fold trên **ảnh OASIS thật** với cấu hình tí hon (ảnh 64×64, 2 lát mỗi lần chụp, 6 bước train, ResNet không có trọng số ImageNet), rồi chạy script đo 3 tập: không lỗi, đủ 20 file trọng số. Đây là phép thử kỹ thuật, số đo không có ý nghĩa và đã xoá.
+- Mốc "chỉ biết tuổi" của bài 3 nhãn (chỉ cần file split, không cần train): balanced accuracy 0,495, QWK 0,276, AUC "có suy giảm" 0,713, AUC hiệu chỉnh tuổi 0,510. Đã ghi vào `version.md`.
+- Bootstrap của bản 3 nhãn chậm hơn bản 2 nhãn (khoảng 2 phút cho mỗi lần đánh giá trên máy này), nên version 3 trên Kaggle sẽ lâu hơn version 2 một chút.
+
+**Chưa làm:** chưa train version 3 trên dữ liệu thật bằng cấu hình đầy đủ.

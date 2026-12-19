@@ -1,0 +1,17 @@
+# Binary task of versions v1-v2: NonDemented vs Demented (every CDR > 0). An OVERLAY: give it after the base file and
+# before configs/kaggle.yaml, e.g.
+#   python -m pipeline cv --config configs/oasis1.yaml --config configs/binary.yaml [--config configs/kaggle.yaml]
+# File names carry {labels} = binary: splits/oasis1_binary_*.csv (same content and md5 as the v1-v2 split files),
+# outputs/oasis1_binary, weights/oasis1_binary.
+data:
+  label_scheme: binary
+  class_map:
+    Non Demented: NonDemented
+    Very mild Dementia: Demented
+    Mild Dementia: Demented
+    Moderate Dementia: Demented
+  classes: [NonDemented, Demented]
+  positive_class: Demented
+
+model:
+  head: softmax                  # as trained in v1-v2

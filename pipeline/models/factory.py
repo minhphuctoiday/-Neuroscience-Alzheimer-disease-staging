@@ -46,7 +46,7 @@ def build_mil_model(cfg: Cfg, n_classes: int, pretrained=None) -> MILModel:
                                         ms.cbam_kernel, m.dropout)
         pooling = ms.pooling
     return MILModel(encoder, pooling, n_classes, m.dropout, m.attention_dim, cfg.train.chunk_size,
-                    cfg.train.grad_checkpoint)
+                    cfg.train.grad_checkpoint, head=m.get("head", "softmax"))
 
 
 def load_mil_checkpoint(path, cfg: Cfg, device) -> tuple:

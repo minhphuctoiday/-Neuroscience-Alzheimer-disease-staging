@@ -1,0 +1,226 @@
+patient_id,label,label_idx,raw_class,age,cdr,age_bin,n_slices,n_sessions,n_scans,split,cv_fold
+OAS1_0001,NonDemented,0,Non Demented,74,0.0000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0002,NonDemented,0,Non Demented,55,0.0000,"(50.0, 60.0]",244,1,4,train,4
+OAS1_0003,VeryMild,1,Very mild Dementia,73,0.5000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0010,NonDemented,0,Non Demented,74,0.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0011,NonDemented,0,Non Demented,52,0.0000,"(50.0, 60.0]",244,1,4,test,1
+OAS1_0013,NonDemented,0,Non Demented,81,0.0000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0015,VeryMild,1,Very mild Dementia,76,0.5000,"(70.0, 80.0]",183,1,3,train,3
+OAS1_0016,VeryMild,1,Very mild Dementia,82,0.5000,"(80.0, 200.0]",183,1,3,train,3
+OAS1_0018,NonDemented,0,Non Demented,39,0.0000,"(34.999, 50.0]",244,1,4,train,0
+OAS1_0019,NonDemented,0,Non Demented,89,0.0000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0020,NonDemented,0,Non Demented,48,0.0000,"(34.999, 50.0]",183,1,3,train,0
+OAS1_0021,VeryMild,1,Very mild Dementia,80,0.5000,"(70.0, 80.0]",244,1,4,val,3
+OAS1_0022,VeryMild,1,Very mild Dementia,69,0.5000,"(60.0, 70.0]",244,1,4,val,0
+OAS1_0023,VeryMild,1,Very mild Dementia,82,0.5000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0026,NonDemented,0,Non Demented,58,0.0000,"(50.0, 60.0]",183,1,3,train,2
+OAS1_0027,NonDemented,0,Non Demented,43,,"(34.999, 50.0]",244,1,4,train,2
+OAS1_0028,MildModerate,2,Mild Dementia,86,1.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0030,NonDemented,0,Non Demented,65,0.0000,"(60.0, 70.0]",244,1,4,train,4
+OAS1_0031,MildModerate,2,Mild Dementia,88,1.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0032,NonDemented,0,Non Demented,89,0.0000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0033,NonDemented,0,Non Demented,80,0.0000,"(70.0, 80.0]",244,1,4,val,3
+OAS1_0034,NonDemented,0,Non Demented,51,0.0000,"(50.0, 60.0]",183,1,3,train,0
+OAS1_0035,MildModerate,2,Mild Dementia,84,1.0000,"(80.0, 200.0]",244,1,4,train,4
+OAS1_0039,VeryMild,1,Very mild Dementia,70,0.5000,"(60.0, 70.0]",183,1,3,train,4
+OAS1_0040,NonDemented,0,Non Demented,38,,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0041,VeryMild,1,Very mild Dementia,62,0.5000,"(60.0, 70.0]",244,1,4,train,3
+OAS1_0042,VeryMild,1,Very mild Dementia,80,0.5000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0044,NonDemented,0,Non Demented,47,0.0000,"(34.999, 50.0]",244,1,4,train,4
+OAS1_0046,VeryMild,1,Very mild Dementia,64,0.5000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0047,NonDemented,0,Non Demented,57,,"(50.0, 60.0]",244,1,4,train,4
+OAS1_0050,NonDemented,0,Non Demented,48,,"(34.999, 50.0]",244,1,4,train,2
+OAS1_0052,MildModerate,2,Mild Dementia,78,1.0000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0053,MildModerate,2,Mild Dementia,83,1.0000,"(80.0, 200.0]",244,1,4,val,2
+OAS1_0056,MildModerate,2,Mild Dementia,72,1.0000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0058,NonDemented,0,Non Demented,46,0.0000,"(34.999, 50.0]",244,1,4,train,0
+OAS1_0060,VeryMild,1,Very mild Dementia,79,0.5000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0062,NonDemented,0,Non Demented,73,0.0000,"(70.0, 80.0]",244,1,4,val,2
+OAS1_0063,NonDemented,0,Non Demented,48,,"(34.999, 50.0]",244,1,4,val,2
+OAS1_0064,NonDemented,0,Non Demented,77,0.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0065,NonDemented,0,Non Demented,90,0.0000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0066,VeryMild,1,Very mild Dementia,66,0.5000,"(60.0, 70.0]",244,1,4,train,4
+OAS1_0067,MildModerate,2,Mild Dementia,71,1.0000,"(70.0, 80.0]",183,1,3,train,3
+OAS1_0068,NonDemented,0,Non Demented,67,0.0000,"(60.0, 70.0]",244,1,4,train,0
+OAS1_0070,NonDemented,0,Non Demented,63,0.0000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0071,NonDemented,0,Non Demented,49,0.0000,"(34.999, 50.0]",244,1,4,val,4
+OAS1_0072,NonDemented,0,Non Demented,60,0.0000,"(50.0, 60.0]",244,1,4,train,2
+OAS1_0073,MildModerate,2,Mild Dementia,69,1.0000,"(60.0, 70.0]",244,1,4,train,3
+OAS1_0074,NonDemented,0,Non Demented,43,0.0000,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0075,NonDemented,0,Non Demented,83,0.0000,"(80.0, 200.0]",244,1,4,train,4
+OAS1_0078,NonDemented,0,Non Demented,64,0.0000,"(60.0, 70.0]",244,1,4,val,0
+OAS1_0082,VeryMild,1,Very mild Dementia,75,0.5000,"(70.0, 80.0]",244,1,4,val,3
+OAS1_0083,NonDemented,0,Non Demented,90,0.0000,"(80.0, 200.0]",244,1,4,train,2
+OAS1_0084,VeryMild,1,Very mild Dementia,81,0.5000,"(80.0, 200.0]",244,1,4,val,4
+OAS1_0085,NonDemented,0,Non Demented,70,0.0000,"(60.0, 70.0]",244,1,4,train,3
+OAS1_0086,NonDemented,0,Non Demented,47,0.0000,"(34.999, 50.0]",244,1,4,train,0
+OAS1_0088,NonDemented,0,Non Demented,40,,"(34.999, 50.0]",244,1,4,train,3
+OAS1_0094,VeryMild,1,Very mild Dementia,66,0.5000,"(60.0, 70.0]",244,1,4,test,1
+OAS1_0096,NonDemented,0,Non Demented,47,0.0000,"(34.999, 50.0]",244,1,4,val,2
+OAS1_0098,VeryMild,1,Very mild Dementia,67,0.5000,"(60.0, 70.0]",244,1,4,train,4
+OAS1_0106,NonDemented,0,Non Demented,81,0.0000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0109,NonDemented,0,Non Demented,61,0.0000,"(60.0, 70.0]",244,1,4,train,3
+OAS1_0110,NonDemented,0,Non Demented,84,0.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0112,NonDemented,0,Non Demented,69,0.0000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0113,NonDemented,0,Non Demented,83,0.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0114,NonDemented,0,Non Demented,62,0.0000,"(60.0, 70.0]",244,1,4,train,3
+OAS1_0115,VeryMild,1,Very mild Dementia,72,0.5000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0116,NonDemented,0,Non Demented,52,0.0000,"(50.0, 60.0]",183,1,3,test,1
+OAS1_0120,VeryMild,1,Very mild Dementia,70,0.5000,"(60.0, 70.0]",244,1,4,test,1
+OAS1_0122,MildModerate,2,Mild Dementia,83,1.0000,"(80.0, 200.0]",244,1,4,train,4
+OAS1_0123,VeryMild,1,Very mild Dementia,83,0.5000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0124,VeryMild,1,Very mild Dementia,73,0.5000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0130,NonDemented,0,Non Demented,68,0.0000,"(60.0, 70.0]",244,1,4,val,3
+OAS1_0133,NonDemented,0,Non Demented,65,0.0000,"(60.0, 70.0]",244,1,4,train,4
+OAS1_0134,MildModerate,2,Mild Dementia,80,1.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0135,NonDemented,0,Non Demented,64,0.0000,"(60.0, 70.0]",244,1,4,train,0
+OAS1_0137,MildModerate,2,Mild Dementia,87,1.0000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0138,NonDemented,0,Non Demented,80,0.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0139,NonDemented,0,Non Demented,72,0.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0142,VeryMild,1,Very mild Dementia,70,0.5000,"(60.0, 70.0]",244,1,4,train,3
+OAS1_0143,VeryMild,1,Very mild Dementia,66,0.5000,"(60.0, 70.0]",244,1,4,train,0
+OAS1_0146,NonDemented,0,Non Demented,82,0.0000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0155,VeryMild,1,Very mild Dementia,71,0.5000,"(70.0, 80.0]",244,1,4,val,4
+OAS1_0157,NonDemented,0,Non Demented,86,0.0000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0158,VeryMild,1,Very mild Dementia,81,0.5000,"(80.0, 200.0]",244,1,4,train,2
+OAS1_0159,NonDemented,0,Non Demented,40,,"(34.999, 50.0]",183,1,3,train,3
+OAS1_0160,NonDemented,0,Non Demented,57,,"(50.0, 60.0]",244,1,4,train,4
+OAS1_0161,VeryMild,1,Very mild Dementia,84,0.5000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0164,VeryMild,1,Very mild Dementia,81,0.5000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0165,NonDemented,0,Non Demented,74,0.0000,"(70.0, 80.0]",183,1,3,train,3
+OAS1_0166,VeryMild,1,Very mild Dementia,80,0.5000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0167,NonDemented,0,Non Demented,41,,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0168,NonDemented,0,Non Demented,50,,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0169,NonDemented,0,Non Demented,88,0.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0170,NonDemented,0,Non Demented,71,0.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0176,NonDemented,0,Non Demented,88,0.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0177,NonDemented,0,Non Demented,54,0.0000,"(50.0, 60.0]",183,1,3,train,2
+OAS1_0178,NonDemented,0,Non Demented,44,,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0179,VeryMild,1,Very mild Dementia,87,0.5000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0180,NonDemented,0,Non Demented,80,0.0000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0181,NonDemented,0,Non Demented,49,0.0000,"(34.999, 50.0]",183,1,3,train,2
+OAS1_0182,NonDemented,0,Non Demented,48,,"(34.999, 50.0]",244,1,4,train,3
+OAS1_0183,NonDemented,0,Non Demented,44,,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0184,MildModerate,2,Mild Dementia,65,1.0000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0185,MildModerate,2,Mild Dementia,78,1.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0186,NonDemented,0,Non Demented,84,0.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0188,NonDemented,0,Non Demented,48,0.0000,"(34.999, 50.0]",183,1,3,val,0
+OAS1_0190,NonDemented,0,Non Demented,43,,"(34.999, 50.0]",244,1,4,train,4
+OAS1_0195,NonDemented,0,Non Demented,76,0.0000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0197,NonDemented,0,Non Demented,89,0.0000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0199,NonDemented,0,Non Demented,69,0.0000,"(60.0, 70.0]",183,1,3,val,0
+OAS1_0200,NonDemented,0,Non Demented,60,0.0000,"(50.0, 60.0]",244,1,4,train,0
+OAS1_0201,NonDemented,0,Non Demented,85,0.0000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0203,NonDemented,0,Non Demented,71,0.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0204,NonDemented,0,Non Demented,48,0.0000,"(34.999, 50.0]",244,1,4,train,4
+OAS1_0205,VeryMild,1,Very mild Dementia,75,0.5000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0206,NonDemented,0,Non Demented,78,0.0000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0207,NonDemented,0,Non Demented,51,0.0000,"(50.0, 60.0]",183,1,3,train,0
+OAS1_0208,NonDemented,0,Non Demented,55,0.0000,"(50.0, 60.0]",183,1,3,val,4
+OAS1_0210,VeryMild,1,Very mild Dementia,73,0.5000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0212,NonDemented,0,Non Demented,74,0.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0213,NonDemented,0,Non Demented,48,,"(34.999, 50.0]",244,1,4,train,3
+OAS1_0216,NonDemented,0,Non Demented,71,0.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0217,VeryMild,1,Very mild Dementia,78,0.5000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0220,NonDemented,0,Non Demented,75,0.0000,"(70.0, 80.0]",244,1,4,train,3
+OAS1_0221,NonDemented,0,Non Demented,94,0.0000,"(80.0, 200.0]",244,1,4,train,4
+OAS1_0222,NonDemented,0,Non Demented,49,,"(34.999, 50.0]",244,1,4,train,4
+OAS1_0223,MildModerate,2,Mild Dementia,84,1.0000,"(80.0, 200.0]",183,1,3,train,0
+OAS1_0226,VeryMild,1,Very mild Dementia,90,0.5000,"(80.0, 200.0]",244,1,4,train,2
+OAS1_0228,NonDemented,0,Non Demented,81,0.0000,"(80.0, 200.0]",244,1,4,val,2
+OAS1_0229,NonDemented,0,Non Demented,55,0.0000,"(50.0, 60.0]",244,1,4,test,1
+OAS1_0233,VeryMild,1,Very mild Dementia,77,0.5000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0234,NonDemented,0,Non Demented,75,0.0000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0235,NonDemented,0,Non Demented,37,,"(34.999, 50.0]",183,1,3,train,3
+OAS1_0237,NonDemented,0,Non Demented,72,0.0000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0238,VeryMild,1,Very mild Dementia,77,0.5000,"(70.0, 80.0]",244,1,4,val,4
+OAS1_0240,VeryMild,1,Very mild Dementia,74,0.5000,"(70.0, 80.0]",183,1,3,train,3
+OAS1_0241,NonDemented,0,Non Demented,74,0.0000,"(70.0, 80.0]",244,1,4,val,4
+OAS1_0243,VeryMild,1,Very mild Dementia,64,0.5000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0244,NonDemented,0,Non Demented,80,0.0000,"(70.0, 80.0]",244,1,4,val,0
+OAS1_0247,VeryMild,1,Very mild Dementia,90,0.5000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0254,NonDemented,0,Non Demented,85,0.0000,"(80.0, 200.0]",366,1,6,train,2
+OAS1_0255,NonDemented,0,Non Demented,71,0.0000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0256,NonDemented,0,Non Demented,70,0.0000,"(60.0, 70.0]",244,1,4,train,4
+OAS1_0259,NonDemented,0,Non Demented,78,0.0000,"(70.0, 80.0]",244,1,4,val,3
+OAS1_0260,NonDemented,0,Non Demented,87,0.0000,"(80.0, 200.0]",244,1,4,val,4
+OAS1_0262,NonDemented,0,Non Demented,46,0.0000,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0263,VeryMild,1,Very mild Dementia,79,0.5000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0265,NonDemented,0,Non Demented,54,,"(50.0, 60.0]",244,1,4,train,3
+OAS1_0266,NonDemented,0,Non Demented,51,0.0000,"(50.0, 60.0]",244,1,4,test,1
+OAS1_0267,VeryMild,1,Very mild Dementia,80,0.5000,"(70.0, 80.0]",183,1,3,train,0
+OAS1_0268,MildModerate,2,Mild Dementia,78,1.0000,"(70.0, 80.0]",244,1,4,val,4
+OAS1_0269,MildModerate,2,Mild Dementia,72,1.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0270,NonDemented,0,Non Demented,93,0.0000,"(80.0, 200.0]",244,1,4,val,3
+OAS1_0271,NonDemented,0,Non Demented,89,0.0000,"(80.0, 200.0]",244,1,4,train,4
+OAS1_0272,VeryMild,1,Very mild Dementia,75,0.5000,"(70.0, 80.0]",244,1,4,val,3
+OAS1_0273,VeryMild,1,Very mild Dementia,89,0.5000,"(80.0, 200.0]",183,1,3,train,4
+OAS1_0274,NonDemented,0,Non Demented,58,0.0000,"(50.0, 60.0]",244,1,4,train,3
+OAS1_0275,NonDemented,0,Non Demented,50,,"(34.999, 50.0]",244,1,4,test,1
+OAS1_0278,MildModerate,2,Mild Dementia,96,1.0000,"(80.0, 200.0]",244,1,4,train,2
+OAS1_0279,NonDemented,0,Non Demented,73,0.0000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0280,NonDemented,0,Non Demented,78,0.0000,"(70.0, 80.0]",244,1,4,train,3
+OAS1_0282,NonDemented,0,Non Demented,45,,"(34.999, 50.0]",244,1,4,val,0
+OAS1_0284,NonDemented,0,Non Demented,91,0.0000,"(80.0, 200.0]",244,1,4,val,3
+OAS1_0286,VeryMild,1,Very mild Dementia,83,0.5000,"(80.0, 200.0]",244,1,4,train,4
+OAS1_0287,VeryMild,1,Very mild Dementia,78,0.5000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0288,VeryMild,1,Very mild Dementia,71,0.5000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0289,NonDemented,0,Non Demented,59,0.0000,"(50.0, 60.0]",244,1,4,train,0
+OAS1_0290,VeryMild,1,Very mild Dementia,83,0.5000,"(80.0, 200.0]",244,1,4,val,4
+OAS1_0291,MildModerate,2,Mild Dementia,73,1.0000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0292,NonDemented,0,Non Demented,64,0.0000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0293,NonDemented,0,Non Demented,69,0.0000,"(60.0, 70.0]",244,1,4,test,1
+OAS1_0298,VeryMild,1,Very mild Dementia,72,0.5000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0299,NonDemented,0,Non Demented,90,0.0000,"(80.0, 200.0]",244,1,4,train,4
+OAS1_0300,VeryMild,1,Very mild Dementia,68,0.5000,"(60.0, 70.0]",244,1,4,train,0
+OAS1_0301,NonDemented,0,Non Demented,90,0.0000,"(80.0, 200.0]",244,1,4,test,1
+OAS1_0303,NonDemented,0,Non Demented,67,0.0000,"(60.0, 70.0]",244,1,4,test,1
+OAS1_0304,VeryMild,1,Very mild Dementia,84,0.5000,"(80.0, 200.0]",244,1,4,train,2
+OAS1_0305,NonDemented,0,Non Demented,48,,"(34.999, 50.0]",244,1,4,train,4
+OAS1_0307,VeryMild,1,Very mild Dementia,67,0.5000,"(60.0, 70.0]",244,1,4,val,3
+OAS1_0308,MildModerate,2,Moderate Dementia,78,2.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0309,NonDemented,0,Non Demented,54,0.0000,"(50.0, 60.0]",244,1,4,val,0
+OAS1_0312,VeryMild,1,Very mild Dementia,73,0.5000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0315,VeryMild,1,Very mild Dementia,77,0.5000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0316,MildModerate,2,Mild Dementia,72,1.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0317,NonDemented,0,Non Demented,86,0.0000,"(80.0, 200.0]",244,1,4,train,2
+OAS1_0322,NonDemented,0,Non Demented,65,0.0000,"(60.0, 70.0]",244,1,4,test,1
+OAS1_0323,NonDemented,0,Non Demented,50,0.0000,"(34.999, 50.0]",244,1,4,train,0
+OAS1_0326,NonDemented,0,Non Demented,73,0.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0327,NonDemented,0,Non Demented,50,,"(34.999, 50.0]",244,1,4,train,0
+OAS1_0329,VeryMild,1,Very mild Dementia,80,0.5000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0330,NonDemented,0,Non Demented,80,0.0000,"(70.0, 80.0]",244,1,4,train,3
+OAS1_0331,NonDemented,0,Non Demented,54,,"(50.0, 60.0]",244,1,4,val,2
+OAS1_0332,NonDemented,0,Non Demented,72,0.0000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0335,VeryMild,1,Very mild Dementia,80,0.5000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0336,NonDemented,0,Non Demented,41,,"(34.999, 50.0]",244,1,4,train,3
+OAS1_0337,NonDemented,0,Non Demented,81,0.0000,"(80.0, 200.0]",183,1,3,val,2
+OAS1_0338,NonDemented,0,Non Demented,77,0.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0339,VeryMild,1,Very mild Dementia,79,0.5000,"(70.0, 80.0]",244,1,4,train,3
+OAS1_0341,NonDemented,0,Non Demented,71,0.0000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0342,NonDemented,0,Non Demented,88,0.0000,"(80.0, 200.0]",244,1,4,train,2
+OAS1_0343,NonDemented,0,Non Demented,68,0.0000,"(60.0, 70.0]",244,1,4,train,0
+OAS1_0345,NonDemented,0,Non Demented,54,0.0000,"(50.0, 60.0]",244,1,4,val,3
+OAS1_0349,NonDemented,0,Non Demented,43,,"(34.999, 50.0]",244,1,4,train,2
+OAS1_0351,MildModerate,2,Moderate Dementia,86,2.0000,"(80.0, 200.0]",244,1,4,train,3
+OAS1_0352,VeryMild,1,Very mild Dementia,81,0.5000,"(80.0, 200.0]",183,1,3,val,0
+OAS1_0354,NonDemented,0,Non Demented,74,0.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0355,NonDemented,0,Non Demented,73,0.0000,"(70.0, 80.0]",244,1,4,test,1
+OAS1_0356,NonDemented,0,Non Demented,68,0.0000,"(60.0, 70.0]",244,1,4,test,1
+OAS1_0357,NonDemented,0,Non Demented,55,0.0000,"(50.0, 60.0]",244,1,4,train,4
+OAS1_0358,NonDemented,0,Non Demented,65,0.0000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0362,VeryMild,1,Very mild Dementia,63,0.5000,"(60.0, 70.0]",244,1,4,train,2
+OAS1_0363,NonDemented,0,Non Demented,87,0.0000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0365,NonDemented,0,Non Demented,74,0.0000,"(70.0, 80.0]",244,1,4,train,2
+OAS1_0366,NonDemented,0,Non Demented,45,0.0000,"(34.999, 50.0]",244,1,4,train,4
+OAS1_0367,NonDemented,0,Non Demented,46,0.0000,"(34.999, 50.0]",244,1,4,train,3
+OAS1_0369,NonDemented,0,Non Demented,73,0.0000,"(70.0, 80.0]",244,1,4,train,4
+OAS1_0371,NonDemented,0,Non Demented,70,0.0000,"(60.0, 70.0]",244,1,4,train,4
+OAS1_0372,NonDemented,0,Non Demented,59,0.0000,"(50.0, 60.0]",183,1,3,train,3
+OAS1_0373,MildModerate,2,Mild Dementia,80,1.0000,"(70.0, 80.0]",244,1,4,train,3
+OAS1_0374,VeryMild,1,Very mild Dementia,73,0.5000,"(70.0, 80.0]",244,1,4,train,0
+OAS1_0375,NonDemented,0,Non Demented,46,,"(34.999, 50.0]",244,1,4,val,2
+OAS1_0378,NonDemented,0,Non Demented,58,0.0000,"(50.0, 60.0]",244,1,4,train,3
+OAS1_0380,VeryMild,1,Very mild Dementia,83,0.5000,"(80.0, 200.0]",244,1,4,train,0
+OAS1_0381,NonDemented,0,Non Demented,59,0.0000,"(50.0, 60.0]",244,1,4,test,1
+OAS1_0382,MildModerate,2,Mild Dementia,67,1.0000,"(60.0, 70.0]",244,1,4,val,0

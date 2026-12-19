@@ -5,7 +5,8 @@ For a bag of n slices (n, 3, S, S), target stage T (default layer4, (n, C, S/32,
   1. the trunk runs up to T WITHOUT gradients (chunked)              -> A (n, C, h, w); earlier taps (e.g. layer2 and
      layer3 of AttentionMS-Net) are kept as constants: they do not depend on A;
   2. A.requires_grad_(); the rest of the network runs WITH gradients: later stages (none for layer4), the slice head,
-     the bag pooling and the classifier -> logits (1, K); S = logits[0, c] is the score of the WHOLE BAG;
+     the bag pooling and the classifier -> logits (1, K); S = logits[0, c] is the score of the WHOLE BAG (with the
+     ordinal head the "logits" are log p, so S = log p_c);
   3. g = dS/dA by autograd (identical to the gradient of the full graph, see tests/pipeline_test.py);
   4. A, g -> NHWC float64 -> gradcam_maps -> one map per slice (n, h, w).
 Because S is the bag score, g_i already contains how much slice i weighs in the bag decision (1/N for mean pooling,

@@ -14,11 +14,15 @@ its *Model Performances* table holds the original authors' numbers.
 The results below come from a dataset without patient IDs, split image by image, so they are probably optimistic
 (*Limitations*). The new pipeline starts again on **OASIS-1** (Kaggle *imagesoasis* + `oasis_cross-sectional.csv`):
 
-- the split is made on the **patient** table (age > 35, binary Demented / NonDemented, stratified by label x age)
+- the split is made on the **patient** table (age > 35, stratified by label x age)
   before any image is read, and checked by assertions (disjoint patients, MR1/MR2 sessions together, no identical
   image across splits, an identity probe);
+- labels: by default **3 ordered classes** NonDemented (CDR 0) / VeryMild (CDR 0.5) / MildModerate (CDR >= 1),
+  144 / 58 / 23 patients; `configs/binary.yaml` gives the 2-class problem (NonDemented / Demented) of versions 1-2;
 - four models on one ResNet50 backbone, evaluated per **patient** on the same test patients: frozen features +
   XGBoost, mean-pooling MIL, attention MIL, and AttentionMS-Net adapted to ResNet50 (multi-scale projection + CBAM);
+  with 3 classes the MIL models end in an ordinal (cumulative-link) head, and the metrics are balanced accuracy and
+  quadratic weighted kappa (decision = most probable class), cumulative AUCs, always next to an age-only baseline;
 - optional per-image CLAHE (ablation switch), no cropping, aspect ratio kept;
 - Grad-CAM / Grad-CAM++ at `layer4` with the same maths as `src/xai.py` (moved to `src/cam_core.py`), plus the
   attention weights to pick the top slices.
@@ -26,8 +30,10 @@ The results below come from a dataset without patient IDs, split image by image,
 Status: code and tests done (`python -m tests.pipeline_test`, synthetic data). First real run (one patient-level
 split, 45 test patients, tag `v1-holdout-baseline`, numbers in `results/v1_holdout_seed42/`): test AUC 0.72-0.82, **no
 model is significantly better than a baseline that only knows the age**, and the scores grow with age even among healthy
-people. A patient-level **k-fold** (`python -m pipeline cv`, every patient tested once) is implemented to settle this on
-all 225 patients; it is not run on the real data yet.
+people. A patient-level **k-fold** (`python -m pipeline cv`, every patient tested once) was then run on all 225 patients
+(version 2, 2 classes, tables in `results/v2_kfold5_seed42/`): pooled AUC 0.73-0.79 against 0.71 for age alone; among
+patients of the same age group every model beats the age-only baseline (AUC 0.63-0.71 against 0.51). Version 3 (current
+default) switches to the 3 ordered classes and is not run on the real data yet. All versions: [`version.md`](version.md).
 Everything is driven by `configs/*.yaml`. Details (in Vietnamese): [`docs/PIPELINE_OASIS.md`](docs/PIPELINE_OASIS.md).
 
 ```bash
@@ -35,6 +41,7 @@ Everything is driven by `configs/*.yaml`. Details (in Vietnamese): [`docs/PIPELI
 .venv\Scripts\python -m tests.pipeline_test
 python -m pipeline all --config configs/oasis1.yaml [--config configs/kaggle.yaml]
 python -m pipeline cv  --config configs/oasis1.yaml [--folds 0 1]     # patient-level 5-fold, then pooled evaluation
+python -m pipeline cv  --config configs/oasis1.yaml --config configs/binary.yaml   # the same with 2 classes
 ```
 
 #### What changed
@@ -149,9 +156,10 @@ on that page.
 | `src/` | shared code: config, split, data loading, models, training, evaluation, hybrid features, XAI |
 | `splits/split_seed42.csv` | the common train/val/test split of the Keras pipeline (removed on 2026-12-17; `python -m src.split_data` rebuilds it) |
 | `pipeline/`, `configs/` | OASIS-1 PyTorch pipeline and its configuration (`docs/PIPELINE_OASIS.md`) |
-| `splits/oasis1_patients_seed42.csv` | patient-level OASIS-1 split, written by `python -m pipeline split` |
-| `splits/oasis1_kfold5_seed42_fold<k>.csv` | one patient-level split per fold of `python -m pipeline cv` |
+| `splits/oasis1_<labels>_patients_seed42.csv` | patient-level OASIS-1 split, written by `python -m pipeline split` (`<labels>` = `cdr3` for 3 classes, `binary` for 2) |
+| `splits/oasis1_<labels>_kfold5_seed42_fold<k>.csv` | one patient-level split per fold of `python -m pipeline cv` |
 | `results/v1_holdout_seed42/` | small result files of the first real run (weights are not in git) |
+| `results/v2_kfold5_seed42/` | result tables of the k-fold run on all 225 patients (version 2) |
 | `requirements-pipeline.txt` | extra packages of the PyTorch pipeline |
 | `tests/` | smoke tests, notebook runner, XAI tests, app tests, `pipeline_test.py` + `oasis_fixture.py` (PyTorch pipeline) |
 | `App/` | Streamlit app: `streamlit_app.py` (pages), `app_core.py` (models, images, heatmaps, dashboard data), `charts.py`, `requirements.txt` (separate environment) |

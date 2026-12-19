@@ -6,10 +6,10 @@ _base_: oasis1.yaml
 paths:
   data_root: .cache/pipeline_smoke/data/Data
   metadata_csv: .cache/pipeline_smoke/data/oasis_cross-sectional.csv
-  split_csv: .cache/pipeline_smoke/splits/patients_seed{seed}.csv
-  split_csv_kfold: .cache/pipeline_smoke/splits/kfold{n_folds}_seed{seed}_fold{fold}.csv
-  output_dir: .cache/pipeline_smoke/outputs
-  weights_dir: .cache/pipeline_smoke/weights
+  split_csv: .cache/pipeline_smoke/splits/{labels}_patients_seed{seed}.csv
+  split_csv_kfold: .cache/pipeline_smoke/splits/{labels}_kfold{n_folds}_seed{seed}_fold{fold}.csv
+  output_dir: .cache/pipeline_smoke/outputs_{labels}
+  weights_dir: .cache/pipeline_smoke/weights_{labels}
   cache_dir: .cache/pipeline_smoke/cache
 
 split:

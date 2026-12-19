@@ -2,10 +2,11 @@
 
 Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần dữ liệu và mô hình để **chặn rò rỉ dữ liệu theo bệnh nhân**. Pipeline Keras cũ chia ảnh theo từng ảnh, xem `docs/LIMITATIONS.md` mục 1.
 
-- **Trạng thái (2026-12-18):**
+- **Trạng thái (2026-12-19):**
   - Code đã kiểm thử trên dữ liệu giả lập (`tests/pipeline_test.py`).
-  - Đã chạy trên OASIS-1 thật, một lần chia train/val/test (mốc **v1**, git tag `v1-holdout-baseline`, kết quả trong `results/v1_holdout_seed42/`): AUC test 0,72–0,82 trên 45 người, **chưa có mô hình nào hơn baseline tuổi một cách có ý nghĩa thống kê**.
-  - Đã thêm **k-fold theo bệnh nhân** (mục 5b) để chấm trên cả 225 người; **chưa chạy trên dữ liệu thật**.
+  - **v1** (2 nhãn, một lần chia train/val/test; git tag `v1-holdout-baseline`, kết quả trong `results/v1_holdout_seed42/`): AUC test 0,72–0,82 trên 45 người, **chưa có mô hình nào hơn baseline tuổi một cách có ý nghĩa thống kê**.
+  - **v2** (2 nhãn, k-fold theo bệnh nhân, mục 5b; commit `5f15a11`, kết quả trong `results/v2_kfold5_seed42/`): AUC gộp 0,73–0,79 trên 225 người, baseline tuổi 0,71. So trong cùng nhóm tuổi, cả 4 mô hình hơn baseline tuổi có ý nghĩa thống kê (AUC 0,63–0,71 so với 0,51).
+  - **v3** (mặc định hiện tại): **3 nhãn có thứ tự** NonDemented / VeryMild / MildModerate, head thứ bậc, chỉ số đa lớp (mục 5c). **Chưa chạy trên dữ liệu thật.** Bài toán 2 nhãn vẫn chạy được bằng `configs/binary.yaml`.
 - **Nguyên tắc:**
   - Mọi giá trị (đường dẫn, nhãn, tỉ lệ chia, siêu tham số) nằm trong `configs/*.yaml`. Test `check_no_dataset_constants_in_code` quét code để bắt giá trị viết cứng.
   - Seed cố định (`seed: 42`).
@@ -23,9 +24,14 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
   - `patient_id = OAS1_xxxx`. Session (MR1/MR2) và scan (mpr-k) được tách thành cột riêng, **không** nằm trong mã bệnh nhân.
   - Vì vậy hai lần chụp MR1/MR2 của cùng một người luôn rơi vào cùng một tập.
   - Định dạng tên này là **giả định**. Lệnh `audit` báo tỉ lệ file khớp regex: chạy nó trước tiên trên dữ liệu thật.
-- **Nhãn nhị phân** (`data.class_map`):
-  - Non Demented → NonDemented.
-  - Very mild / Mild / Moderate Dementia → Demented. Lớp dương là Demented.
+- **Nhãn** (`data.class_map`, `data.label_scheme`):
+  - Mặc định (`configs/oasis1.yaml`, `label_scheme: cdr3`), 3 lớp **có thứ tự**:
+    - Non Demented (CDR 0) → NonDemented;
+    - Very mild Dementia (CDR 0,5) → VeryMild;
+    - Mild Dementia (CDR 1) và Moderate Dementia (CDR 2) → MildModerate. Gộp vì Moderate chỉ có 2 người sau lọc tuổi.
+    - Cohort sau lọc tuổi: **144 / 58 / 23** người.
+  - Thêm `--config configs/binary.yaml` (`label_scheme: binary`): Non Demented → NonDemented, mọi mức sa sút → Demented, lớp dương Demented (bài toán của v1/v2).
+  - `label_scheme` nằm trong tên file split và thư mục kết quả (`{labels}` trong `paths`), nên hai bài toán không ghi đè lên nhau: `splits/oasis1_cdr3_*.csv`, `outputs/oasis1_cdr3/`; `splits/oasis1_binary_*.csv`, `outputs/oasis1_binary/`.
   - Nhãn thư mục được đối chiếu với cột CDR trong CSV (`cdr_to_raw_class`). Nếu không khớp thì dừng lại (`on_label_mismatch: error`).
 - **Cohort:** chỉ giữ người có `age > 35` (`cohort.age_min: 35`, không lấy bằng 35). Người không có tuổi bị loại. Quy tắc cố định này nằm trong config, không học từ dữ liệu, nên không làm rò thông tin của tập test.
 
@@ -45,7 +51,7 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
   - Tầng = nhãn × nhóm tuổi (`split.stratify_age_bins`). Tầng quá nhỏ được gộp lại theo cách tất định.
   - Mặc định holdout: test 20%; val bằng 20% của phần còn lại. Tức là train 64%, val 16%, test 20% số **bệnh nhân**.
   - Có tùy chọn `split.method: kfold` (`n_folds`, `fold`).
-- **File split được ghi một lần rồi dùng lại** (`splits/oasis1_patients_seed42.csv`, nên commit vào git).
+- **File split được ghi một lần rồi dùng lại** (`splits/oasis1_cdr3_patients_seed42.csv`; bản 2 nhãn `splits/oasis1_binary_patients_seed42.csv`; nên commit vào git).
   - Lần chạy sau sẽ kiểm tra cohort hiện tại có đúng tập bệnh nhân và nhãn đã chia không. Nếu khác thì dừng, trừ khi chạy với `--regenerate`.
   - md5 của file split được lưu cùng mọi mô hình. Bước `evaluate` từ chối mô hình train trên một split khác.
 
@@ -92,9 +98,19 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
 | Tên | Kiến trúc (input 224 → layer4 7×7) | Huấn luyện |
 |---|---|---|
 | `xgb` | ResNet50 đóng băng → GAP layer4 (2048) cho từng lát → trung bình mọi lát của bệnh nhân → XGBoost (grid chọn trên val, trọng số lớp cân bằng) | Hai giai đoạn, không backprop |
-| `mean_mil` | ResNet50 → GAP → Linear 512 → ReLU → Dropout → **mean pooling** trên các lát → Linear 2 | End-to-end |
+| `mean_mil` | ResNet50 → GAP → Linear 512 → ReLU → Dropout → **mean pooling** trên các lát → head | End-to-end |
 | `attn_mil` | Giống trên, thay mean bằng **gated attention** (Ilse 2018, dim 128). Trả về trọng số attention của từng lát | End-to-end |
-| `attention_ms` | AttentionMS-Net chuyển sang ResNet50: GAP của layer2/3/4, mỗi tầng chiếu về 256 chiều; thêm **CBAM** trên layer4 (chiếu 256) → nối 1024 → Linear 256 → gated attention → Linear 2 | End-to-end |
+| `attention_ms` | AttentionMS-Net chuyển sang ResNet50: GAP của layer2/3/4, mỗi tầng chiếu về 256 chiều; thêm **CBAM** trên layer4 (chiếu 256) → nối 1024 → Linear 256 → gated attention → head | End-to-end |
+
+- **Head** (`model.head`):
+  - `ordinal` (mặc định, 3 lớp): mô hình cumulative-link / proportional odds. Một điểm mức độ `s = w·z` cho mỗi bag, K−1 ngưỡng cắt `b_1 > b_2` (thứ tự được bảo đảm bằng cách xây dựng), `P(y ≥ k) = sigmoid(s + b_k)`. Dùng chung `w` cho mọi ngưỡng như CORAL (Cao 2020). Head trả về **log xác suất từng lớp**, nên loss CE, softmax, argmax và Grad-CAM dùng lại nguyên vẹn.
+  - Vì sao: 3 lớp là các mức CDR có thứ tự. Lớp nhỏ nhất (23 người) học chung hướng `w` với ranh giới 0 | ≥0,5 (nhiều dữ liệu hơn), thay vì có trọng số riêng như softmax. Sai hai bậc cũng bị coi là tệ hơn sai một bậc.
+  - **Ngưỡng cắt phải học được:** xác suất của lớp giữa không bao giờ vượt `1 − 2·sigmoid(−(b_1 − b_2)/2)`, và lớp giữa chỉ thắng argmax khi `b_1 − b_2 > 2 ln 2 ≈ 1,39`. Vì vậy:
+    - ngưỡng khởi tạo để mọi lớp có xác suất 1/K khi `s = 0` (`b = ±ln 2` với 3 lớp);
+    - ngưỡng có learning rate riêng `train.lr_cutpoints = 3e-3`, không weight decay. Với `lr_head = 1e-4`, Adam chỉ dịch mỗi tham số khoảng 1e-4 mỗi bước, nên sau vài trăm bước ngưỡng gần như đứng yên và mô hình không bao giờ đoán VeryMild (lỗi này có ở bản đầu của v3 và đã được test `check_tiny_overfit` bắt).
+    - Giá trị 3e-3 chọn trên đặc trưng giả lập (6 seed × 3 mức tín hiệu; 1e-3 vẫn gần như không đoán VeryMild, 1e-2 lại bỏ đói MildModerate), **không chọn trên dữ liệu OASIS**.
+  - `softmax` (mặc định của `binary.yaml`): Linear K lớp như v1/v2.
+  - XGBoost: `multi:softprob` với 3 lớp, trọng số lớp cân bằng.
 
 - **`attention_ms`:**
   - Bài gốc dùng EfficientNet-B3. Ở đây đổi sang ResNet50 để so sánh công bằng với 3 mô hình còn lại, và giữ Grad-CAM++ ở `layer4`.
@@ -105,9 +121,11 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
   - Mã hóa lát theo chunk (`train.chunk_size`), mỗi chunk dùng gradient checkpointing.
   - AMP fp16 + GradScaler (chỉ trên CUDA).
   - Gradient accumulation (`grad_accum`). Test kiểm chứng tích lũy k micro-batch cho đúng gradient của một batch gấp k lần.
-- **Loss và dừng sớm:** cross-entropy có trọng số lớp tính trên bệnh nhân train. Dừng sớm theo **AUC cấp bệnh nhân trên val**.
+- **Loss và dừng sớm:** cross-entropy có trọng số lớp (cân bằng, tính trên bệnh nhân train). Dừng sớm theo **AUC cấp bệnh nhân trên val**; với 3 lớp là trung bình các AUC tích lũy `P(y ≥ 1)`, `P(y ≥ 2)` (với 2 lớp nó đúng bằng AUC thường). XGBoost chọn grid theo cùng chỉ số này.
 
 ## 5. Đánh giá (`python -m pipeline evaluate`)
+
+Mục này là đánh giá **2 nhãn** (`configs/binary.yaml`). Với 3 nhãn xem mục 5c.
 
 - **Ngưỡng:** chọn bằng Youden **trên val**, rồi áp nguyên cho test.
 - **Chỉ số cấp bệnh nhân:** ROC-AUC, PR-AUC, accuracy, balanced accuracy, F1, sensitivity, specificity, MCC, kèm bootstrap 95% (phân tầng theo nhãn bệnh nhân).
@@ -117,15 +135,15 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
   - Tương quan Spearman giữa điểm mô hình và tuổi **trong từng lớp** (chỉ báo p-value khi n ≥ 10).
   - SMD tuổi giữa hai lớp trong từng split (`split_report.json`).
 - **Kiểm tra công bằng** (raise nếu sai): cùng file split, cùng manifest lát, cùng danh sách bệnh nhân test theo cùng thứ tự, cùng nhãn.
-- **Kết quả:** `outputs/oasis1/evaluation/comparison.{csv,json,md}` và dự đoán từng bệnh nhân trong `predictions/`.
+- **Kết quả:** `outputs/oasis1_<label_scheme>/evaluation/comparison.{csv,json,md}` và dự đoán từng bệnh nhân trong `predictions/`.
 
 ## 5b. K-fold theo bệnh nhân (`python -m pipeline cv`)
 
 - **Vì sao:** một lần chia chỉ cho test 45 người (16 người bệnh), nên khoảng tin cậy rất rộng và không phân biệt được mô hình với baseline tuổi. Với k-fold, **mỗi bệnh nhân làm người test đúng một lần**, bởi một mô hình chưa từng thấy họ; tập test gộp là cả 225 người.
 - **Mỗi fold là một lần chạy đầy đủ như holdout:**
-  - file split riêng `splits/oasis1_kfold5_seed42_fold<k>.csv` (chia theo bảng bệnh nhân, phân tầng nhãn × tuổi; cột `cv_fold` giống nhau ở mọi file);
-  - trong fold k: test = bệnh nhân có `cv_fold == k`; val = 20% phần còn lại; train = phần còn lại nữa. Ngưỡng Youden chọn trên val của chính fold đó;
-  - trọng số ở `weights/oasis1/cv5/fold<k>/`, kết quả `evaluate` ở `outputs/oasis1/cv5/fold<k>/`. Cache đặc trưng dùng chung.
+  - file split riêng `splits/oasis1_<label_scheme>_kfold5_seed42_fold<k>.csv` (chia theo bảng bệnh nhân, phân tầng nhãn × tuổi; cột `cv_fold` giống nhau ở mọi file);
+  - trong fold k: test = bệnh nhân có `cv_fold == k`; val = 20% phần còn lại; train = phần còn lại nữa. Với 2 nhãn, ngưỡng Youden chọn trên val của chính fold đó;
+  - trọng số ở `weights/oasis1_<label_scheme>/cv5/fold<k>/`, kết quả `evaluate` ở `outputs/oasis1_<label_scheme>/cv5/fold<k>/`. Cache đặc trưng dùng chung.
   - đường dẫn lấy từ `paths.split_csv_kfold`, `paths.cv_subdir`, `paths.cv_summary_subdir` trong `configs/oasis1.yaml`; cấu hình holdout (v1) không đổi.
 - **Bước gộp** (`pipeline/evaluation/cv_pool.py`, chạy tự động sau fold cuối hoặc bằng `cv-evaluate`):
   - kiểm tra: các file fold là một phép chia duy nhất, tập test của các fold rời nhau và phủ đúng cohort, mô hình của fold k được train trên đúng split của fold k, mọi fold có cùng danh sách mô hình (sai thì `CVError`);
@@ -136,8 +154,29 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
     - **AUC hiệu chỉnh theo tuổi**: chỉ so sánh các cặp (người bệnh, người khoẻ) cùng một nhóm tuổi (`split.stratify_age_bins`), nên riêng tuổi không tách được (baseline tuổi gần 0,5); kèm ΔAUC so với baseline tuổi và p đã hiệu chỉnh Holm;
     - AUC chỉ trong khoảng tuổi mà cả hai lớp cùng có mặt.
 - **Giới hạn:** điểm gộp đến từ 5 mô hình khác nhau (mỗi fold một mô hình), thang điểm tương tự nhưng không giống hệt, nên mình in kèm AUC từng fold; 5 mô hình train trên các tập chồng lấn lớn, nên các fold không độc lập hoàn toàn và khoảng tin cậy có thể hơi hẹp.
-- **Kết quả** ở `outputs/oasis1/cv5/pooled/`: `cv_comparison.md/.csv/.json` và `predictions/<run>.csv` (mỗi bệnh nhân một dòng, kèm fold).
+- **Kết quả** ở `outputs/oasis1_<label_scheme>/cv5/pooled/`: `cv_comparison.md/.csv/.json` và `predictions/<run>.csv` (mỗi bệnh nhân một dòng, kèm fold).
 - Một fold đã có `evaluation/comparison.json` sẽ được bỏ qua khi chạy lại (tiếp tục được phiên bị ngắt), trừ khi dùng `--force`. Grad-CAM không nằm trong vòng lặp này.
+- Với 3 nhãn, mỗi fold test chỉ có khoảng 4–5 người MildModerate. **K-fold gộp là giao thức chính**; số liệu từng fold chỉ để xem độ dao động.
+
+## 5c. Đánh giá 3 nhãn có thứ tự (`pipeline/evaluation/multiclass.py`)
+
+Các lựa chọn sau được chốt **trước khi chạy** trên dữ liệu thật, không chỉnh theo kết quả:
+
+- **Quyết định = lớp có xác suất cao nhất (argmax).** Không dò ngưỡng: val của một fold chỉ có khoảng 4 người MildModerate, ngưỡng dò được sẽ khớp nhiễu. Trọng số lớp cân bằng khi train đã bù mất cân bằng.
+- **Chỉ số chính:**
+  - **balanced accuracy** = trung bình recall của 3 lớp (đoán mò = 1/3 ≈ 0,333);
+  - **QWK** (quadratic weighted kappa): mức đồng thuận trên thang có thứ tự, sai hai bậc bị phạt gấp 4 lần sai một bậc (đoán mò = 0).
+- **Chỉ số phụ:** macro-F1, accuracy, MAE (số bậc sai trung bình), recall từng lớp, ma trận nhầm lẫn; **AUC tích lũy** `P(y ≥ 1)` ("có suy giảm", so được với v1/v2) và `P(y ≥ 2)`; **AUC lớp kề nhau** (NonDemented vs VeryMild, VeryMild vs MildModerate); macro AUC one-vs-rest.
+- **Kiểm soát tuổi:**
+  - baseline "chỉ biết tuổi": hồi quy logistic đa lớp trên tuổi, fit trên train, trọng số lớp cân bằng, chấm bằng đúng các hàm trên;
+  - AUC "có suy giảm" **hiệu chỉnh tuổi** (chỉ so cặp cùng nhóm tuổi);
+  - Spearman giữa điểm mức độ `E[y] = Σ k·p_k` và tuổi trong từng lớp.
+- **Độ bất định:** bootstrap theo bệnh nhân, phân tầng theo lớp; so cặp bằng bootstrap ghép cặp (cùng bệnh nhân lấy lại), luôn tính "mô hình − baseline tuổi", p hiệu chỉnh Holm theo từng chỉ số chính.
+- **Khi nào coi là mô hình hiệu quả** (trên k-fold gộp 225 người):
+  1. Hơn đoán mò: balanced accuracy > 0,333, QWK > 0, AUC > 0,5, với khoảng tin cậy 95% không chứa các mức này.
+  2. **Hơn baseline tuổi**: Δ balanced accuracy, Δ QWK và Δ AUC "có suy giảm" so với `age_only` có khoảng tin cậy 95% không chứa 0 (p Holm < 0,05).
+  3. AUC "có suy giảm" hiệu chỉnh tuổi > 0,5, khoảng tin cậy không chứa 0,5.
+  - Mốc tham khảo từ các bài chia theo người trên OASIS-1 (không phải chuẩn bắt buộc): CN vs có suy giảm AUC khoảng 0,64–0,78; CN vs CDR 0,5 khoảng 0,60; CDR 0,5 vs ≥1 khoảng 0,60; balanced accuracy từng cặp 0,57–0,67. Mục tiêu ước lượng cho 3 lớp: balanced accuracy ≳ 0,55 và QWK ≳ 0,4.
 
 ## 6. Grad-CAM / Grad-CAM++ (`python -m pipeline gradcam`)
 
@@ -165,12 +204,12 @@ Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần 
 # môi trường: .venv hiện có + requirements-pipeline.txt
 .venv\Scripts\python -m pip install -r requirements-pipeline.txt
 
-# kiểm thử trên dữ liệu giả (không cần dữ liệu thật, khoảng 3-5 phút CPU)
+# kiểm thử trên dữ liệu giả (không cần dữ liệu thật, khoảng 15 phút CPU)
 .venv\Scripts\python -m tests.pipeline_test            # --fast: bỏ E2E và memprobe
 
 # trên dữ liệu thật, theo thứ tự
 python -m pipeline audit          --config configs/oasis1.yaml
-python -m pipeline split          --config configs/oasis1.yaml     # rồi commit splits/oasis1_patients_seed42.csv
+python -m pipeline split          --config configs/oasis1.yaml     # rồi commit splits/oasis1_cdr3_patients_seed42.csv
 python -m pipeline check-leakage  --config configs/oasis1.yaml
 python -m pipeline memprobe       --config configs/oasis1.yaml --config configs/kaggle.yaml   # trên GPU Kaggle
 python -m pipeline train-xgb      --config ...
@@ -186,6 +225,9 @@ python -m pipeline all            --config ...     # audit → split → check-l
 python -m pipeline cv --folds 0 1 --config ...             # hai fold đầu
 python -m pipeline cv --folds 2 3 4 --config ...           # ba fold còn lại; fold cuối tự gộp kết quả
 python -m pipeline cv-evaluate    --config ...             # chỉ bước gộp
+
+# bài toán 2 nhãn (v1/v2): thêm configs/binary.yaml NGAY SAU oasis1.yaml (trước kaggle.yaml)
+python -m pipeline cv --config configs/oasis1.yaml --config configs/binary.yaml --config configs/kaggle.yaml
 ```
 
 - `--config` lặp được (file sau ghi đè file trước). `--set khóa=giá_trị` ghi đè một khóa; khóa sai chính tả bị báo lỗi.
@@ -197,6 +239,6 @@ python -m pipeline cv-evaluate    --config ...             # chỉ bước gộp
 ## 8. Việc cần làm trước khi train thật
 
 1. Tải bộ ảnh và file `oasis_cross-sectional.csv` về đúng đường dẫn, rồi chạy `audit`. Xác nhận regex khớp 100%, các thư mục lớp đúng, nhãn CDR khớp, và xem kích thước ảnh.
-2. Chạy `split` và `check-leakage`, xem `outputs/oasis1/data/split_report.json` (số bệnh nhân, SMD tuổi). Sau đó commit file split.
+2. Chạy `split` và `check-leakage`, xem `outputs/oasis1_cdr3/data/split_report.json` (số bệnh nhân, SMD tuổi). Sau đó commit file split.
 3. Trên Kaggle: `memprobe`, rồi train từng mô hình.
 4. **Nhiễu do tuổi vẫn còn sau khi lọc age > 35.** Trong OASIS-1, người có CDR > 0 đều lớn tuổi, nên phải đọc kết quả cùng baseline "chỉ biết tuổi" và kiểm tra tuổi còn sót.
