@@ -6,81 +6,27 @@ Shapes: every manifest slice x (3, S, S) -> ResNet50 up to xgb.feature_stage (la
 (2048,) -> per patient, pooled over ALL its manifest slices (every scan and session) with xgb.feature_pool
 (mean -> 2048, mean+max -> 4096) -> X (patients, F) -> XGBoost -> p(positive) per patient.
 Hyper-parameters are chosen on VALIDATION patients (AUC, then log-loss); training uses balanced sample weights from
-the TRAIN patients. Features are cached under cache_dir (key: split, manifest, preprocessing, backbone, split name).
+the TRAIN patients. Features come from pipeline/probes/features.py, cached per patient under cache_dir (shared by the
+folds).
 """
 from __future__ import annotations
 
 import datetime
-import hashlib
 import itertools
-import json
 
 import numpy as np
 import pandas as pd
-import torch
 import xgboost as xgb
 from sklearn.metrics import log_loss, roc_auc_score
 from sklearn.utils.class_weight import compute_sample_weight
-from torch.utils.data import DataLoader
 
 from pipeline.config import Cfg, positive_index, run_name, save_resolved, section_hash
 from pipeline.constants import TRAIN, VAL
-from pipeline.data.datasets import SliceDataset
-from pipeline.data.prepare import Prepared, load_prepared
-from pipeline.models.factory import XGB_ARCH, build_trunk
-from pipeline.models.heads import gap
-from pipeline.seed import make_generator, seed_everything, worker_init_fn
-from pipeline.utils import amp_enabled, environment, resolve_device, write_json
-
-
-def _feature_key(cfg: Cfg, prepared: Prepared, split: str) -> str:
-    payload = json.dumps([prepared.split_md5, prepared.manifest_md5, split,
-                          section_hash(cfg, "preprocessing", "model.backbone", "model.pretrained",
-                                       "model.pretrained_weights", "model.pretrained_path", "xgb.feature_stage")])
-    return hashlib.md5(payload.encode()).hexdigest()[:16]
-
-
-@torch.no_grad()
-def slice_features(cfg: Cfg, prepared: Prepared, split: str, device) -> tuple:
-    """(manifest rows of `split`, features (rows, C)) with a frozen pretrained trunk; cached."""
-    path = cfg.path("cache_dir") / "features" / f"{split}_{_feature_key(cfg, prepared, split)}.npz"
-    ds = SliceDataset(cfg, split, prepared.manifest)  # also checks the test guard
-    if path.exists():
-        return ds.rows, np.load(path)["F"]
-    with torch.random.fork_rng(devices=[]):  # same trunk at training and evaluation, even without pretrained weights
-        torch.manual_seed(cfg.seed)
-        trunk = build_trunk(cfg, freeze=()).to(device).eval()
-    for p in trunk.parameters():
-        p.requires_grad_(False)
-    stage = cfg.xgb.feature_stage
-    use_amp = amp_enabled(cfg.train.amp, device)
-    loader = DataLoader(ds, batch_size=cfg.xgb.extract_batch, shuffle=False, num_workers=cfg.train.num_workers,
-                        worker_init_fn=worker_init_fn, generator=make_generator(cfg.seed))
-    feats = []
-    for x, _ in loader:
-        with torch.autocast(device_type=device.type, dtype=torch.float16, enabled=use_amp):
-            f = gap(trunk(x.to(device), taps=(stage,))[stage])
-        feats.append(f.float().cpu().numpy())
-    F = np.concatenate(feats)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(path, F=F)
-    return ds.rows, F
-
-
-def patient_features(cfg: Cfg, prepared: Prepared, split: str, device) -> tuple:
-    """(patient_ids, X (patients, F), label_idx (patients,)) pooled over every manifest slice of each patient."""
-    rows, F = slice_features(cfg, prepared, split, device)
-    pools = list(cfg.xgb.feature_pool)
-    bad = sorted(set(pools) - {"mean", "max"})
-    if bad:
-        raise ValueError(f"xgb.feature_pool: unknown {bad} (use mean and/or max)")
-    ids, X, y = [], [], []
-    for pid, idx in rows.groupby("patient_id", sort=True).indices.items():
-        parts = [F[idx].mean(0) if p == "mean" else F[idx].max(0) for p in pools]
-        ids.append(pid)
-        X.append(np.concatenate(parts))
-        y.append(int(rows.at[idx[0], "label_idx"]))
-    return ids, np.stack(X), np.array(y)
+from pipeline.data.prepare import load_prepared
+from pipeline.models.factory import XGB_ARCH
+from pipeline.probes.features import patient_features
+from pipeline.seed import seed_everything
+from pipeline.utils import environment, resolve_device, write_json
 
 
 def predict_booster(booster: xgb.Booster, X: np.ndarray, n_classes: int) -> np.ndarray:

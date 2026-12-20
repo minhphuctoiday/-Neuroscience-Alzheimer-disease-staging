@@ -44,6 +44,19 @@ xgb:
   early_stopping_rounds: 10
   extract_batch: 16
 
+frozen:
+  C: [1.0e-3, 1.0e-2]
+  inner_folds: 3
+
+atrophy:                         # the fixture has 8 slices per scan, 100..107
+  max_shift: 3
+  min_overlap: 4
+  thumbnail: [16, 10]
+  bands: [101, 103, 105, 108]
+  pca: 3
+  C: [0.1, 1.0]
+  qc_patients: 2
+
 train:
   device: cpu
   epochs: 2

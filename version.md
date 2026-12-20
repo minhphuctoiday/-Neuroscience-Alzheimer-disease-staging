@@ -1,20 +1,20 @@
 # Các version của dự án
 
-Dự án phân loại bệnh Alzheimer từ ảnh MRI não. Tài liệu này mô tả bản gốc ban đầu (base), rồi từng version: đổi gì, vì sao đổi, và kết quả thế nào. Cập nhật 2026-12-19.
+Dự án phân loại bệnh Alzheimer từ ảnh MRI não. Tài liệu này mô tả bản gốc ban đầu (base), rồi từng version: đổi gì, vì sao đổi, và kết quả thế nào. Cập nhật 2026-12-20.
 
 ## Tóm tắt
 
-| | Base | Version 1 | Version 2 | Version 3 |
-|---|---|---|---|---|
-| **Dữ liệu** | Alzheimer MRI Preprocessed: 6.400 ảnh, không có mã bệnh nhân | OASIS-1: 225 người trên 35 tuổi | như version 1 | như version 1 |
-| **Nhãn** | 4 lớp | 2: không bệnh / có bệnh | 2, như version 1 | 3: không bệnh / rất nhẹ / nhẹ–trung bình |
-| **Cách chia tập** | Theo **ảnh**, 80/10/10 | Theo **người**, một lần (144/36/45) | Theo người, **5-fold** | Theo người, 5-fold, chia lại theo 3 nhãn |
-| **Tập test** | 640 ảnh | 45 người | 225 người | 225 người |
-| **Mô hình** | CNN, CNN + XGBoost, ResNet50, VGG16 (Keras) | XGBoost, Mean-MIL, Attention-MIL, AttentionMS (PyTorch) | như version 1 | như version 1, đầu ra có thứ tự mức độ |
-| **Kết quả tốt nhất** | Accuracy 0,989 (không đáng tin, xem bên dưới) | AUC 0,815 | AUC gộp 0,789 | chưa train |
-| **Chỉ biết tuổi** | – | AUC 0,720 | AUC gộp 0,713 | balanced accuracy 0,495; QWK 0,276; AUC gộp 0,713 |
+| | Base | Version 1 | Version 2 | Version 3 | Version 4 |
+|---|---|---|---|---|---|
+| **Dữ liệu** | Alzheimer MRI Preprocessed: 6.400 ảnh, không có mã bệnh nhân | OASIS-1: 225 người trên 35 tuổi | như version 1 | như version 1 | OASIS-1: 166 người từ 60 tuổi |
+| **Nhãn** | 4 lớp | 2: không bệnh / có bệnh | 2, như version 1 | 3: không bệnh / rất nhẹ / nhẹ–trung bình | 2, như version 1 |
+| **Cách chia tập** | Theo **ảnh**, 80/10/10 | Theo **người**, một lần (144/36/45) | Theo người, **5-fold** | Theo người, 5-fold, chia lại theo 3 nhãn | Theo người, 5-fold, chia lại cho nhóm từ 60 tuổi |
+| **Tập test** | 640 ảnh | 45 người | 225 người | 225 người | 166 người |
+| **Mô hình** | CNN, CNN + XGBoost, ResNet50, VGG16 (Keras) | XGBoost, Mean-MIL, Attention-MIL, AttentionMS (PyTorch) | như version 1 | như version 1, đầu ra có thứ tự mức độ | Đặc trưng ResNet50 cố định + hồi quy logistic, kèm 5 mô hình so sánh |
+| **Kết quả tốt nhất** | Accuracy 0,989 (không đáng tin, xem bên dưới) | AUC 0,815 | AUC gộp 0,789 | Balanced accuracy 0,482, chưa hơn mốc tuổi | chưa train |
+| **Chỉ biết tuổi** | – | AUC 0,720 | AUC gộp 0,713 | balanced accuracy 0,495; QWK 0,276; AUC gộp 0,713 | AUC khoảng 0,46 |
 
-Không so trực tiếp các con số giữa base và version 1–3: khác dữ liệu, khác số lớp, khác đơn vị chấm (ảnh so với người).
+Không so trực tiếp các con số giữa base và version 1–4: khác dữ liệu, khác số lớp, khác đơn vị chấm (ảnh so với người). Version 4 cũng không so thẳng được với version 1–3, vì chỉ còn người từ 60 tuổi và đoán theo tuổi không còn giúp gì.
 
 **Cách đọc các chỉ số**
 
@@ -153,7 +153,7 @@ Version 2 đã chạy hai lần trên Kaggle, và cả hai lần cho kết quả
 
 ## Version 3: 3 nhãn theo mức độ bệnh
 
-Cấu hình mặc định hiện tại. **Chưa train trên dữ liệu thật.**
+Commit `4ea1967`. Đây là cấu hình mặc định của repo.
 
 **Thay đổi so với version 2**
 
@@ -178,6 +178,74 @@ Cấu hình mặc định hiện tại. **Chưa train trên dữ liệu thật.*
 
 Cả ba đều phải có khoảng tin cậy 95% nằm hẳn phía trên mốc so sánh. Mục tiêu ước lượng là balanced accuracy khoảng 0,55 và QWK khoảng 0,4 trở lên; đây là ước lượng dựa trên các bài báo cùng dữ liệu, không phải chuẩn công bố.
 
+**Kết quả (225 người test: 144 không bệnh, 58 rất nhẹ, 23 nhẹ–trung bình)**
+
+| Mô hình | Balanced accuracy [khoảng tin cậy 95%] | QWK [khoảng tin cậy 95%] | AUC "có suy giảm" | AUC hiệu chỉnh tuổi |
+|---|---|---|---|---|
+| `xgb` | 0,482 [0,412–0,558] | 0,337 [0,203–0,469] | 0,753 | 0,649 |
+| `attn_mil` | 0,421 [0,357–0,489] | 0,244 [0,105–0,380] | 0,747 | 0,602 |
+| `attention_ms` | 0,394 [0,341–0,455] | 0,174 [0,033–0,309] | 0,793 | 0,684 |
+| `mean_mil` | 0,387 [0,335–0,448] | 0,162 [0,024–0,301] | 0,733 | 0,616 |
+| Chỉ biết tuổi | 0,495 | 0,276 | 0,713 | 0,510 |
+
+| Mô hình | Đúng NonDemented | Đúng VeryMild | Đúng MildModerate | Bỏ sót người bệnh | Báo nhầm người khoẻ |
+|---|---|---|---|---|---|
+| `xgb` | 80% | 43% | 22% | 36/81 | 29/144 |
+| `attn_mil` | 88% | 3% | 35% | 58/81 | 17/144 |
+| `attention_ms` | 97% | 0% | 22% | 72/81 | 5/144 |
+| `mean_mil` | 94% | 0% | 22% | 71/81 | 8/144 |
+| Chỉ biết tuổi | 59% | 24% | 65% | 20/81 | 59/144 |
+
+**Rút ra**
+
+- **Không đạt tiêu chí hiệu quả.** Không mô hình nào có balanced accuracy cao hơn mốc "chỉ biết tuổi".
+- Ba mô hình học đầu–cuối gần như không bao giờ đoán "rất nhẹ". Hai ngưỡng cắt của đầu ra có thứ tự nằm quá gần nhau, nên lớp ở giữa không thắng được. Lỗi này thấy cả trên tập train.
+- Phần xếp hạng vẫn dùng được: AUC "có suy giảm" là 0,73–0,79, ngang version 2. Hỏng ở bước chọn nhãn, không phải ở bước đọc ảnh.
+- Nhóm "nhẹ–trung bình" chỉ có 23 người, quá ít để học riêng một lớp.
+
+Nguồn số liệu là log chạy trên Kaggle (commit `4ea1967`). Bộ trọng số (20 file) nằm trong `result3.zip` trên Kaggle, không đưa vào git.
+
+## Version 4: người từ 60 tuổi, mô hình đơn giản hơn
+
+**Chưa train đầy đủ trên dữ liệu thật.** Chạy bằng cách thêm `configs/age60.yaml`; cấu hình mặc định của repo vẫn là version 3.
+
+**Thay đổi so với version 3**
+
+- **Chỉ lấy người từ 60 tuổi: 166 người** (85 không bệnh, 81 có bệnh). Ở các version trước, người khoẻ trẻ hơn người bệnh nhiều, nên đoán theo tuổi đã được AUC 0,71. Từ 60 tuổi trở lên, đoán theo tuổi chỉ còn khoảng 0,46, tức là ngang đoán mò. Mô hình muốn có điểm thì phải đọc được ảnh.
+- **Quay lại 2 nhãn:** không bệnh, và có bệnh (mọi mức CDR trên 0). Vẫn là 5-fold theo người.
+- **Mô hình chính đơn giản hơn.** ResNet50 giữ nguyên, không train lại, chỉ dùng để trích đặc trưng; một hồi quy logistic phân loại ở sau. Mỗi fold chỉ có khoảng 113 người để học, quá ít cho một mạng hàng chục triệu tham số.
+- **Ngưỡng cố định 0,5** cho mọi mô hình. Tập val chỉ có khoảng 20 người, dò ngưỡng trên đó phần lớn là bắt nhiễu.
+
+**Sáu mô hình**
+
+| Tên | Cách làm | Vai trò |
+|---|---|---|
+| `frozen_lr` | Đặc trưng ResNet50 cố định của ảnh gốc, hồi quy logistic | **Mô hình chính** |
+| `xgb` | Cùng đặc trưng, XGBoost phân loại | So sánh: cây quyết định với mô hình tuyến tính |
+| `mean_mil` | ResNet50 được train lại đầu–cuối | So sánh: train lại với giữ nguyên |
+| `atrophy` | Đo não thất, dịch, chất xám, chất trắng theo từng tầng não, hồi quy logistic | So sánh: số đo teo não, dễ giải thích |
+| `frozen_lr_dim` | Như `frozen_lr`, nhưng cắt sát đầu và làm mờ phần ngoài não | Kiểm tra mô hình có dựa vào phần ngoài não không |
+| `fusion` | Gộp `frozen_lr` và `atrophy` | So sánh: gộp hai nhánh có lợi không |
+
+**Số lát không phải là tầng não.** Cùng một số lát, hai người có thể lệch nhau tới 25 lát hoặc hơn. Vì vậy `atrophy` phải căn các lần chụp về cùng một mẫu trước khi đo. Mẫu chỉ dựng từ người trong tập train và không dùng nhãn.
+
+**Trông đợi gì**
+
+Trước khi viết code, mình đã thử nhanh trên 166 người này, mỗi người một lần chụp:
+
+| Cách làm | AUC |
+|---|---|
+| Chỉ biết tuổi | 0,46 |
+| `frozen_lr` | 0,71 (khoảng tin cậy ước chừng 0,62–0,78) |
+| Bản thử của `atrophy` | 0,58 |
+| Bản thử của ảnh làm mờ ngoài não | 0,63 |
+| Thể tích não có sẵn trong file CSV, kèm tuổi và giới | 0,73 |
+
+- Mức hợp lý để trông đợi ở `frozen_lr` là AUC khoảng 0,65–0,75.
+- Coi là hiệu quả khi khoảng tin cậy 95% của AUC gộp nằm hẳn trên 0,5 và `frozen_lr` hơn mốc "chỉ biết tuổi" có ý nghĩa thống kê.
+- `frozen_lr` được chọn làm mô hình chính sau khi đã xem kết quả thử trên chính 166 người này, nên kết quả version 4 có thể hơi lạc quan. Muốn chắc thì phải thử trên bộ dữ liệu khác.
+- Ảnh gốc cho điểm cao hơn ảnh làm mờ, nên có thể một phần tín hiệu đến từ ngoài não. `frozen_lr_dim` có mặt để theo dõi điều này.
+
 ## Xem lại code của từng version
 
 | Version | Lệnh |
@@ -186,5 +254,6 @@ Cả ba đều phải có khoảng tin cậy 95% nằm hẳn phía trên mốc s
 | Base nhóm viết lại | `git checkout e78f0e3` |
 | Version 1 | `git checkout v1-holdout-baseline` |
 | Version 2 | `git checkout 5f15a11` |
+| Version 3 | `git checkout 4ea1967` |
 
 Chi tiết kỹ thuật nằm trong `docs/PIPELINE_OASIS.md`, hạn chế của dữ liệu trong `docs/LIMITATIONS.md`, và nhật ký từng lần sửa trong `log.md`.

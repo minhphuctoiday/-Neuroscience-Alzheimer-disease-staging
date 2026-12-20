@@ -5,7 +5,8 @@
   slice range every time). Augmentation (train only) uses the same parameters for every slice of the bag.
 - BagDataset(train=False): one bag per SCAN of the evaluation manifest (deterministic slices, no augmentation).
   Patient-level scores average the bags of a patient (pipeline/evaluation/patient_eval.py).
-- SliceDataset: the manifest slices one by one (frozen feature extraction for the XGBoost model).
+- SliceDataset: the manifest slices one by one (frozen feature extraction), optionally dimmed outside the brain.
+- ScanMeasureDataset: the brain measures and thumbnails of every slice of one scan (pipeline/preprocessing/brain.py).
 Every dataset checks the test-access guard when it is built.
 """
 from __future__ import annotations
@@ -17,6 +18,7 @@ from torch.utils.data import Dataset
 
 from pipeline.config import Cfg
 from pipeline.data.guard import check_split_access
+from pipeline.preprocessing import brain
 from pipeline.preprocessing.transforms import BagAugmenter, SlicePreprocessor, read_gray, to_model_tensor
 
 
@@ -97,16 +99,57 @@ class BagDataset(_Base):
 
 
 class SliceDataset(_Base):
-    def __init__(self, cfg: Cfg, split: str, manifest: pd.DataFrame):
+    def __init__(self, cfg: Cfg, split: str, manifest: pd.DataFrame, white_matter: dict = None):
+        """white_matter: {bag_id: white-matter level of the scan}; when given, every slice is dimmed outside the brain
+        (frozen.dim) before the usual preprocessing."""
         super().__init__(cfg, split)
         self.rows = manifest[manifest["split"] == split].reset_index(drop=True)
+        self.white_matter = white_matter
+        self.brain_cfg, self.dim_cfg = cfg.brain, cfg.frozen.dim
 
     def __len__(self):
         return len(self.rows)
 
     def __getitem__(self, i):
-        imgs, _, _ = self._load([self.rows.at[i, "path"]])
+        rel = self.rows.at[i, "path"]
+        if self.white_matter is None:
+            imgs, _, _ = self._load([rel])
+        else:
+            gray = read_gray(self.root / rel)
+            gray = brain.dim_outside(gray, self.white_matter[self.rows.at[i, "bag_id"]], self.brain_cfg, self.dim_cfg)
+            imgs = self.pre(gray)[0][None]
         return to_model_tensor(imgs, self.mean, self.std)[0], i
+
+
+class ScanMeasureDataset(Dataset):
+    """One item per scan: white-matter level, brain measures (n, len(MEASURES)) and thumbnails (n, w * h)."""
+
+    def __init__(self, cfg: Cfg, split: str, slices: pd.DataFrame):
+        check_split_access(split)
+        self.root = cfg.path("data_root")
+        self.brain_cfg = cfg.brain
+        self.size = tuple(cfg.atrophy.thumbnail)
+        self.items = []
+        rows = slices[slices["split"] == split]
+        for (pid, session, scan), g in rows.groupby(["patient_id", "session", "scan"], sort=True):
+            g = g.sort_values("slice")
+            self.items.append({"bag_id": f"{pid}|{session}|{scan}", "patient_id": pid,
+                               "label": int(g["label_idx"].iloc[0]), "paths": g["path"].tolist(),
+                               "slices": g["slice"].tolist()})
+
+    def __len__(self):
+        return len(self.items)
+
+    def __getitem__(self, i):
+        grays = [read_gray(self.root / rel) for rel in self.items[i]["paths"]]
+        b = self.brain_cfg
+        wm = brain.white_matter_level(grays, b)
+        return {"wm": wm, "M": np.stack([brain.measure_slice(g, wm, b) for g in grays]),
+                "T": np.stack([brain.thumbnail(g, wm, b, self.size) for g in grays])}
+
+
+def first_item(batch: list):
+    return batch[0]
 
 
 def collate_bags(batch: list) -> dict:

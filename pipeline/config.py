@@ -54,6 +54,10 @@ class Cfg:
     def __setattr__(self, key, value):
         raise ConfigError("the configuration is read-only: use --set or a YAML overlay")
 
+    def __reduce__(self):
+        # __getattr__ breaks the default pickling; datasets holding a Cfg are sent to the DataLoader workers
+        return Cfg, (self._d,)
+
     def get(self, dotted: str, default=None):
         node = self._d
         for part in dotted.split("."):
@@ -225,6 +229,15 @@ def _validate(d: dict) -> None:
     roi = d["preprocessing"]["roi"]["mode"]
     if roi not in ("none", "foreground_bbox"):
         raise ConfigError(f"preprocessing.roi.mode must be none or foreground_bbox, got {roi!r}")
+    members = d["fusion"]["members"]
+    if len(members) != 2 or len(set(members)) != 2 or set(members) - {"frozen_lr", "frozen_lr_dim", "atrophy"}:
+        raise ConfigError(f"fusion.members must be two of frozen_lr, frozen_lr_dim, atrophy, got {members}")
+    lo, hi = d["fusion"]["weight_range"]
+    if not 0 <= lo <= hi <= 1:
+        raise ConfigError(f"fusion.weight_range must satisfy 0 <= low <= high <= 1, got {[lo, hi]}")
+    bands = d["atrophy"]["bands"]
+    if len(bands) < 2 or any(a >= b for a, b in zip(bands[:-1], bands[1:])):
+        raise ConfigError(f"atrophy.bands must be increasing slice numbers, got {bands}")
 
 
 # ---------------------------------------------------------------------------------------------------- helpers
@@ -247,8 +260,10 @@ def save_resolved(cfg: Cfg, path: Path) -> None:
         yaml.safe_dump(cfg.to_dict(), f, sort_keys=False, allow_unicode=True)
 
 
-def with_sections(cfg: Cfg, run_config: dict, sections=("preprocessing", "model", "bags", "xgb", "run")) -> Cfg:
-    """Current config (paths, split, evaluation) + the model-defining sections a run was trained with."""
+def with_sections(cfg: Cfg, run_config: dict, sections=("preprocessing", "model", "bags", "xgb", "run", "frozen",
+                                                       "brain", "atrophy", "fusion")) -> Cfg:
+    """Current config (paths, split, evaluation) + the model-defining sections a run was trained with (runs older
+    than a section do not have it: the current one is kept, they do not use it)."""
     d = cfg.to_dict()
     for s in sections:
         if s in run_config:

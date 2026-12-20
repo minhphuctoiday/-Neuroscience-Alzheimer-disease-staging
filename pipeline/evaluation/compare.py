@@ -75,6 +75,13 @@ def predict_run(meta: dict, cfg: Cfg, prepared: Prepared, split: str, device) ->
         if k > 2:
             return pd.DataFrame({"patient_id": ids, "y_true": y, **{f"p_{i}": P[:, i] for i in range(k)}})
         return pd.DataFrame({"patient_id": ids, "y_true": (y == pos).astype(int), "p_pos": P[:, pos]})
+    if meta["kind"] == "probe":
+        from pipeline.training.train_probe import load_probe, predict_patients
+        probes, template, fusion = load_probe(cfg.path("weights_dir") / meta["checkpoint"], meta["members"])
+        ids, p, y = predict_patients(run_cfg, Prepared(prepared.slices, prepared.split, prepared.split_md5, manifest,
+                                                       md5, prepared.leakage_report), split, device, meta["model"],
+                                     probes, template, fusion)
+        return pd.DataFrame({"patient_id": ids, "y_true": (y == pos).astype(int), "p_pos": p})
     from pipeline.models.factory import load_mil_checkpoint
     from pipeline.training.engine import make_loader, predict_bags
     model, _, run_cfg = load_mil_checkpoint(cfg.path("weights_dir") / meta["checkpoint"], cfg, device)

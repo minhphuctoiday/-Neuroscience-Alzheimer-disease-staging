@@ -1,0 +1,25 @@
+# Version 4: patients aged 60 or more, CDR 0 vs CDR > 0 (166 people: 85 / 81). An OVERLAY, after the base file and before
+# configs/kaggle.yaml:
+#   python -m pipeline cv --config configs/oasis1.yaml --config configs/age60.yaml [--config configs/kaggle.yaml]
+# Without a GPU, leave the fine-tuned model out:
+#   ... --set "evaluation.models=[frozen_lr, xgb, atrophy, frozen_lr_dim, fusion]"
+#
+# Why 60+: every patient with dementia in OASIS-1 is over 60 and the healthy group is much younger, so on a wider age
+# range the age alone separates the classes (AUC 0.71 in versions 2-3). From 60 on it does not (AUC about 0.46).
+_base_: binary.yaml
+
+data:
+  label_scheme: age60            # same labels as binary.yaml, other people: own split files, outputs and weights
+
+cohort:
+  age_min: 60
+  age_min_inclusive: true
+
+split:
+  val_frac: 0.15                 # about 20 people: only for early stopping (mean_mil) and the xgb grid
+  stratify_age_bins: [60, 70, 80, 200]
+
+evaluation:
+  threshold: fixed               # 0.5 for every model (all are trained with balanced classes): a threshold tuned on
+  fixed_threshold: 0.5           # ~20 validation people would be mostly noise
+  models: [frozen_lr, xgb, mean_mil, atrophy, frozen_lr_dim, fusion]   # frozen_lr = main model, the rest = comparison

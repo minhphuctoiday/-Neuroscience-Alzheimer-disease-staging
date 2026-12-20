@@ -12,7 +12,11 @@ from pipeline.models.heads import GapEncoder, MILModel, MultiScaleCBAMEncoder
 # architecture registry: name -> (slice encoder, slice pooling); "xgb" is the frozen-feature + XGBoost model
 MIL_ARCHS = {"mean_mil": ("gap", "mean"), "attn_mil": ("gap", "attention"), "attention_ms": ("ms_cbam", None)}
 XGB_ARCH = "xgb"
-ALL_ARCHS = (XGB_ARCH,) + tuple(MIL_ARCHS)
+# linear models on frozen measurements (pipeline/training/train_probe.py); value = feature variant of probes/features.py
+FROZEN_VARIANTS = {"frozen_lr": "raw", "frozen_lr_dim": "dim"}
+ATROPHY, FUSION = "atrophy", "fusion"
+PROBE_ARCHS = tuple(FROZEN_VARIANTS) + (ATROPHY, FUSION)
+ALL_ARCHS = (XGB_ARCH,) + tuple(MIL_ARCHS) + PROBE_ARCHS
 
 
 def is_mil(name: str) -> bool:

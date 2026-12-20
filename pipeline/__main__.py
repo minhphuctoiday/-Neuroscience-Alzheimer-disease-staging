@@ -7,7 +7,8 @@ Commands, in the order of a full run:
     split           patient-level split (written once, then reused and verified)  [--regenerate]
     check-leakage   A1-A6 anti-leakage checks of the split                                   -> .../leakage_report.json
     train-xgb       model 1: frozen ResNet50 features + XGBoost
-    train           models 2-4 (and xgb): --model mean_mil | attn_mil | attention_ms | xgb
+    train           one model: --model mean_mil | attn_mil | attention_ms | xgb, and with 2 classes
+                    frozen_lr | frozen_lr_dim | atrophy | fusion (linear models, no GPU needed)
     evaluate        patient-level comparison of every trained run on the same test patients
     gradcam         Grad-CAM / Grad-CAM++ heatmaps of the MIL runs (layer4) + attention top-k slices
     memprobe        peak GPU memory / time of one training step per MIL model (random data)
@@ -47,7 +48,8 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("check-leakage", parents=[common], help="anti-leakage checks A1-A6")
     sub.add_parser("train-xgb", parents=[common], help="train the ResNet50 + XGBoost model")
     tp = sub.add_parser("train", parents=[common], help="train one model")
-    tp.add_argument("--model", help="mean_mil | attn_mil | attention_ms | xgb (default: model.name)")
+    tp.add_argument("--model", help="mean_mil | attn_mil | attention_ms | xgb | frozen_lr | frozen_lr_dim | atrophy | "
+                                      "fusion (default: model.name)")
     sub.add_parser("evaluate", parents=[common], help="compare every trained run at patient level")
     sub.add_parser("gradcam", parents=[common], help="export Grad-CAM / Grad-CAM++ heatmaps")
     mp = sub.add_parser("memprobe", parents=[common], help="peak memory of one training step per model")

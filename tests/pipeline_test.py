@@ -19,9 +19,12 @@ Groups of checks:
                      and layer3, PyTorch adapter == the TensorFlow compute_cams of src/xai.py on the same network
   3 ordered classes  ordinal head (probabilities, order of the cut-points, K = 2 == logistic regression), multiclass
                      metrics vs scikit-learn, pooled multiclass k-fold statistics
+  version 4          brain masks and measures, slice alignment recovers planted shifts, linear probes == scikit-learn,
+                     fusion, per-patient feature cache + test guard, DataLoader workers, nothing fitted on val / test
   k-fold             per-fold paths, folds = one partition of the cohort, pooled out-of-fold statistics vs scikit-learn,
                      integrity errors, age-adjusted AUC vs brute force
-  end to end         `python -m pipeline all` (3 classes, and 2 classes with configs/binary.yaml) + CLAHE ablation run
+  end to end         `python -m pipeline cv` with configs/age60.yaml (version 4) and
+                     `python -m pipeline all` (3 classes, and 2 classes with configs/binary.yaml) + CLAHE ablation run
                      + repeated evaluation identical; memprobe; `python -m pipeline cv` on 3 folds, resumed, pooled
                      evaluation repeatable
 
@@ -54,6 +57,8 @@ SMOKE = ROOT / "configs" / "smoke.yaml"
 BASE = ROOT / "configs" / "oasis1.yaml"
 KAGGLE = ROOT / "configs" / "kaggle.yaml"
 BIN = ROOT / "configs" / "binary.yaml"
+AGE60 = ROOT / "configs" / "age60.yaml"
+PROBES = ["frozen_lr", "frozen_lr_dim", "atrophy", "fusion"]
 CLASSES3 = ["NonDemented", "VeryMild", "MildModerate"]
 WORK = ROOT / ".cache" / "pipeline_smoke"
 TMP = WORK / "tmp"
@@ -67,6 +72,11 @@ def cfg(*sets):
 def bcfg(*sets):
     """The 2-class scheme (NonDemented / Demented) on the smoke fixture."""
     return load_config([SMOKE, BIN], list(sets))
+
+
+def acfg(*sets):
+    """Version 4 (patients aged 60 or more, 2 classes) on the smoke fixture."""
+    return load_config([SMOKE, AGE60], list(sets))
 
 
 def _raises(exc, fn, *args, **kwargs):
@@ -961,6 +971,278 @@ def check_cv_pooled_multiclass():
     _raises(CVError, pool_folds, bad)
 
 
+# ================================================================================================ version 4
+def _aprepared(*sets):
+    from pipeline.data.prepare import load_prepared, prepare_split
+    c = acfg(*sets)
+    if not c.path("split_csv").exists():
+        prepare_split(c)
+    return c, load_prepared(c)
+
+
+def check_age60_config():
+    b = load_config([BASE, AGE60, KAGGLE], ["split.method=kfold", "split.fold=2"])
+    assert b.cohort.age_min == 60 and b.cohort.age_min_inclusive is True and b.split.n_folds == 5
+    assert list(b.data.classes) == ["NonDemented", "Demented"] and b.data.positive_class == "Demented"
+    assert b.train.device == "cuda" and b.evaluation.threshold == "fixed" and b.evaluation.fixed_threshold == 0.5
+    assert b.evaluation.models[0] == "frozen_lr" and set(PROBES) | {"xgb", "mean_mil"} == set(b.evaluation.models)
+    assert b.path("split_csv").name == "oasis1_age60_kfold5_seed42_fold2.csv"          # never the files of v1-v3
+    assert "oasis1_age60" in b.path("weights_dir").as_posix() and "oasis1_age60" in b.path("output_dir").as_posix()
+    # the defaults of versions 1-3 are untouched
+    d = load_config([BASE])
+    assert list(d.evaluation.models) == ["xgb", "mean_mil", "attn_mil", "attention_ms"] and d.cohort.age_min == 35
+    assert load_config([BASE, BIN]).evaluation.threshold == "youden"
+    for bad in ("fusion.members=[atrophy]", "fusion.members=[atrophy, atrophy]", "fusion.members=[atrophy, xgb]",
+                "fusion.weight_range=[0.5, 0.2]", "fusion.weight_range=[0, 1.5]", "atrophy.bands=[120, 110]"):
+        _raises(ConfigError, acfg, bad)
+    c, p = _aprepared()
+    assert (p.split["age"] >= 60).all() and c.data.label_scheme in c.path("split_csv").name
+    meta = STATE["fixture"]["patients"]
+    assert set(p.split["patient_id"]) == set(meta.loc[meta["age"] >= 60, "patient_id"])
+    # the committed splits of the real data: one partition of 166 people, all 60 or older
+    files = [ROOT / "splits" / f"oasis1_age60_kfold5_seed42_fold{k}.csv" for k in range(5)]
+    real = [pd.read_csv(f) for f in files]
+    tests = [set(d.loc[d["split"] == TEST, "patient_id"]) for d in real]
+    assert sum(map(len, tests)) == len(set().union(*tests)) == 166 and min(d["age"].min() for d in real) >= 60
+    assert real[0]["label"].value_counts().to_dict() == {"NonDemented": 85, "Demented": 81}
+    for k, d in enumerate(real):
+        assert d["patient_id"].is_unique and set(d.loc[d["cv_fold"] == k, "patient_id"]) == tests[k]
+
+
+def check_models_need_two_classes():
+    from pipeline.training.dispatch import train_named
+    _prepared()
+    for name in PROBES:
+        assert "2-class" in str(_raises(ConfigError, train_named, [SMOKE], [], name, lambda *a: None))
+
+
+def check_brain_measures():
+    from pipeline.preprocessing import brain as br
+    from pipeline.preprocessing.transforms import read_gray
+    c = acfg()
+    b, name = c.brain, br.MEASURES.index
+    person = {"dy": 0.0, "dx": 0.0, "texture": np.zeros((fx.H, fx.W), "float32")}
+    rng = np.random.default_rng(0)
+    vent = {}
+    for raw in ("Non Demented", "Mild Dementia"):
+        scan = [fx.slice_image(raw, j, 8, person, rng) for j in range(8)]
+        wm = br.white_matter_level(scan, b)
+        assert 130 <= wm <= 150, wm                                           # the fixture's tissue level is 140
+        g = scan[4]
+        head, mask = br.head_mask(g, b), br.brain_mask(g, wm, b)
+        assert head.sum() > 0 and not (mask & ~head).any() and mask.sum() > 0.5 * head.sum()
+        m = br.measure_slice(g, wm, b)
+        assert m[name("head_area")] == head.sum() and m[name("brain_area")] == mask.sum()
+        assert np.isfinite(m).all() and (m[2:9] >= 0).all() and (m[2:9] <= 1).all()
+        # fluid = ventricles + other fluid = 1 - tissue share
+        assert np.isclose(m[name("ventricles")] + m[name("other_fluid")], 1 - m[name("tissue")])
+        vent[raw] = m[name("ventricles")]
+        blank = br.measure_slice(scan[0], wm, b)
+        assert blank[0] == 0 and np.isnan(blank[2:]).all()                    # nothing to measure, no crash
+        t = br.thumbnail(g, wm, b, (16, 10))
+        assert t.shape == (160,) and abs(t.mean()) < 1e-5 and abs(t.std() - 1) < 1e-4
+        assert not br.thumbnail(scan[0], wm, b, (16, 10)).any()
+        # brightness of the whole scan must not matter (levels are relative to white matter)
+        darker = [np.round(s * 0.8).astype(np.uint8) for s in scan]
+        m2 = br.measure_slice(darker[4], br.white_matter_level(darker, b), b)
+        assert np.abs(m2[2:] - m[2:]).max() < 0.06, (m, m2)
+    assert vent["Mild Dementia"] > 2 * vent["Non Demented"] > 0, vent         # larger planted ventricles are measured
+    # dimming: unchanged deep inside the brain, `outside` of the brightness far from it, head crop optional
+    g = np.full((60, 100), 50, np.uint8)                                     # dark tissue around a bright brain
+    g[8:52, 15:85] = 140
+    nocrop = acfg("frozen.dim.crop_head=false").frozen.dim
+    mask = br.brain_mask(g, 140.0, b)
+    d = br.dim_outside(g, 140.0, b, nocrop)
+    assert d.shape == g.shape and d.dtype == np.uint8 and abs(int(d[30, 50]) - 140) <= 1
+    far = ~mask & (br._depth(~mask) > 6)
+    assert far.any() and np.abs(d[far] - 0.2 * g[far]).max() <= 2
+    real = read_gray(next((STATE["fixture"]["data_root"] / "Non Demented").glob("*_104.jpg")))
+    cropped = br.dim_outside(real, 140.0, b, c.frozen.dim)
+    assert cropped.shape[0] <= real.shape[0] and cropped.shape[1] < real.shape[1]
+
+
+def check_slice_alignment():
+    """Scans cut at different heights of the same 'anatomy': the planted offsets are recovered, for train people and
+    for new people, and new people do not change the template."""
+    from pipeline.probes.align import band_feature_names, band_features, fit_template, scan_shifts
+    from pipeline.preprocessing.brain import MEASURES
+    rng = np.random.default_rng(1)
+    a = load_config([BASE, AGE60]).atrophy
+    depth, dim = 160, 300
+    base = np.cumsum(rng.normal(0, 1, (depth, dim)), axis=0)                  # neighbouring levels look alike
+    base = (base - base.mean(1, keepdims=True)) / base.std(1, keepdims=True)
+
+    def scan(pid, start):
+        t = base[start: start + 61] + rng.normal(0, 0.7, (61, dim))
+        t = (t - t.mean(1, keepdims=True)) / t.std(1, keepdims=True)
+        M = np.repeat((np.arange(start, start + 61) * 1.0)[:, None], len(MEASURES), 1)     # measure = true level
+        return {"patient_id": pid, "bag_id": f"{pid}|MR1|mpr-1", "label_idx": 0, "slices": np.arange(100, 161),
+                "T": t.astype(np.float32), "M": M}
+    starts = rng.integers(25, 75, 40)
+    scans = [scan(f"p{i:02d}", int(s)) for i, s in enumerate(starts)]
+    template, info = fit_template(scans[:30], a)
+    assert info["converged"] and info["mean_correlation"] > 0.5, info
+    shifts = scan_shifts(scans, template)
+    truth = starts - np.median(starts[:30])
+    err = (shifts - truth) - np.median(shifts - truth)
+    assert np.abs(err).max() <= 1, (shifts, truth)                            # 10 new people included
+    again, _ = fit_template(scans[:30], a)
+    assert np.array_equal(again.mean, template.mean)                          # deterministic, order of use irrelevant
+    # bands on aligned levels measure the same anatomy for everybody; on raw slice numbers they do not
+    bands = [120, 130, 140]
+    _, Xa, _ = band_features(scans, shifts, bands)
+    _, Xr, _ = band_features(scans, np.zeros(len(scans), int), bands)
+    assert Xa.shape == (40, len(band_feature_names(bands)))
+    assert np.nanstd(Xa[:, 0]) < 2 < 8 < np.nanstd(Xr[:, 0]), (np.nanstd(Xa[:, 0]), np.nanstd(Xr[:, 0]))
+    # repeated scans: one person = one row, the mean over the scans; an unreached band is NaN
+    twin = {**scans[0], "bag_id": "p00|MR1|mpr-2", "M": scans[0]["M"] + 2}
+    ids, X, _ = band_features([scans[0], twin], [0, 0], [100, 110, 300])
+    assert ids == ["p00"] and np.isclose(X[0, 0], scans[0]["M"][:10, 2].mean() + 1)
+    far = band_features([scans[0]], [0], [100, 110, 300, 310])[1]
+    n = len(band_feature_names([0, 1]))
+    assert np.isnan(far).sum() == n and np.isfinite(far).sum() == 2 * n
+
+
+def check_linear_probe_and_fusion():
+    from sklearn.decomposition import PCA
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    from pipeline.probes.linear import Fusion, LinearProbe, fit_fusion, fit_probe, platt, sigmoid
+    rng = np.random.default_rng(0)
+    y = np.repeat([0, 1], 45)
+    X = rng.normal(0, 1, (90, 12)) + y[:, None] * np.r_[1.0, 0.8, np.zeros(10)]
+    X[:, 5] = 3.0                                                             # a constant column
+    for n_pca in (0, 4):
+        probe, oof, rep = fit_probe(X, y, [1.0, 0.01, 0.1], 5, 0, n_pca)
+        steps = [StandardScaler()] + ([PCA(n_pca, svd_solver="full")] if n_pca else []) + \
+            [LogisticRegression(C=rep["C"], class_weight="balanced", max_iter=5000)]
+        ref = make_pipeline(*steps).fit(X, y)
+        assert np.allclose(probe.decision(X), ref.decision_function(X), atol=1e-6)
+        assert np.allclose(sigmoid(probe.decision(X)), ref.predict_proba(X)[:, 1], atol=1e-7)
+        assert rep["inner_auc"] == max(rep["inner_auc_per_C"].values()) and len(oof) == 90
+        assert not np.allclose(oof, probe.decision(X))                        # out of fold, not refitted scores
+        z = probe.arrays("m/")
+        assert np.array_equal(LinearProbe.from_arrays(z, "m/").decision(X), probe.decision(X))
+    # missing values take the TRAIN median, also for a column nobody has
+    Xm = X.copy()
+    Xm[::7, 0] = np.nan
+    Xm[:, 3] = np.nan
+    probe, _, _ = fit_probe(Xm, y, [0.1], 5, 0)
+    assert probe.fill[0] == np.nanmedian(Xm[:, 0]) and probe.fill[3] == 0 and np.isfinite(probe.decision(Xm)).all()
+    _raises(ValueError, fit_probe, X[:46], y[:46], [0.1], 5, 0)               # one patient of a class: no inner CV
+    assert np.allclose(sigmoid([-800.0, 0.0, 800.0]), [0, 0.5, 1])
+    # fusion: a useless or reversed member gets no say, a useful one does; the range of w is respected
+    strong, noise = 2 * (2 * y - 1) + rng.normal(0, 1.5, 90), rng.normal(0, 1, 90)
+    assert platt(-strong, y) == (0.0, 0.0) and platt(strong, y)[0] > 0
+    f, rep = fit_fusion(strong, -strong, y, [0, 1], 21)
+    assert f.w > 0.9 and f.slopes[1] == 0
+    f, rep = fit_fusion(noise, strong, y, [0.25, 0.75], 11)
+    assert f.w == 0.25 and rep["at_bound"]
+    second = 2 * (2 * y - 1) + rng.normal(0, 1.5, 90)                         # two equally good, independent members
+    f, rep = fit_fusion(strong, second, y, [0, 1], 21)
+    assert 0.2 < f.w < 0.8 and not rep["at_bound"]
+    from sklearn.metrics import roc_auc_score
+    assert roc_auc_score(y, f.decision(strong, second)) > max(roc_auc_score(y, strong), roc_auc_score(y, second)) - 0.01
+    assert np.allclose(Fusion(np.ones(2), np.zeros(2), 0.25).decision([4.0], [8.0]), 7.0)
+
+
+def check_frozen_feature_cache():
+    from pipeline.data.guard import LeakageError, open_test
+    from pipeline.models.factory import build_trunk
+    from pipeline.models.heads import gap
+    from pipeline.data.datasets import SliceDataset
+    from pipeline.probes import features as ft
+    c, p = _aprepared(f"paths.cache_dir={TMP / 'feature_cache'}")
+    dev = torch.device("cpu")
+    calls = {"n": 0}
+    real_extract = ft._extract
+
+    def counting(cfg_, ds, *a):
+        calls["n"] += len(ds)
+        yield from real_extract(cfg_, ds, *a)
+    ft._extract = counting
+    try:
+        rows, F = ft.slice_features(c, p, TRAIN, dev)
+        assert calls["n"] == len(rows) == (p.manifest["split"] == TRAIN).sum() and F.shape == (len(rows), 2048)
+        torch.manual_seed(c.seed)
+        trunk = build_trunk(c, freeze=()).eval()                              # random smoke weights, same seed
+        ds = SliceDataset(c, TRAIN, p.manifest)
+        for i in (0, 7, len(ds) - 1):                                         # right features for the right slice
+            with torch.no_grad():
+                f = gap(trunk(ds[i][0][None], taps=("layer4",))["layer4"])[0].numpy()
+            assert np.allclose(f, F[i], atol=1e-4), i
+        files = sorted((TMP / "feature_cache" / "features").rglob("*.npz"))
+        assert len(files) == (p.split["split"] == TRAIN).sum()                # one file per patient, no temporary left
+        _, F2 = ft.slice_features(c, p, TRAIN, dev)
+        assert calls["n"] == len(rows) and np.array_equal(F, F2)              # second call: cache only
+        # another fold-like split: the same people in other roles are not computed again
+        swapped = {TRAIN: TEST, TEST: TRAIN, VAL: VAL}
+        q = type(p)(p.slices.assign(split=p.slices["split"].map(swapped)), p.split, p.split_md5,
+                    p.manifest.assign(split=p.manifest["split"].map(swapped)), p.manifest_md5, {})
+        for fn in (ft.slice_features, ft.patient_features):
+            _raises(LeakageError, fn, c, q, TEST, dev)                        # cached or not, the guard applies
+        _raises(LeakageError, ft.scan_measures, c, q, TEST)
+        with open_test("unit test"):
+            _, F3 = ft.slice_features(c, q, TEST, dev)
+        assert calls["n"] == len(rows) and np.array_equal(F3, F)
+        # one lost patient file: only that patient is computed again
+        files[2].unlink()
+        _, F4 = ft.slice_features(c, p, TRAIN, dev)
+        n_lost = int((rows["patient_id"] == files[2].name[:9]).sum())
+        assert calls["n"] == len(rows) + n_lost and np.allclose(F4, F, atol=1e-4)
+        _, Fd = ft.slice_features(c, p, TRAIN, dev, ft.DIM)
+        assert Fd.shape == F.shape and not np.allclose(Fd, F, atol=1e-3)      # own cache folder, other pixels
+    finally:
+        ft._extract = real_extract
+    ids, X, y = ft.patient_features(c, p, TRAIN, dev)
+    assert ids == sorted(ids) and np.allclose(X[0], F[(rows["patient_id"] == ids[0]).to_numpy()].mean(0))
+    assert (y == p.split.set_index("patient_id").loc[ids, "label_idx"].to_numpy()).all()
+
+
+def check_datasets_in_worker_processes():
+    """Windows and Kaggle DataLoader workers receive a pickled dataset: every dataset must survive it."""
+    import pickle
+    from torch.utils.data import DataLoader
+    from pipeline.data.datasets import ScanMeasureDataset, SliceDataset, first_item
+    c, p = _aprepared()
+    back = pickle.loads(pickle.dumps(c))
+    assert back.to_dict() == c.to_dict() and back.brain.tissue == c.brain.tissue
+    levels = {b: 140.0 for b in p.manifest["bag_id"]}
+    ds = SliceDataset(c, VAL, p.manifest, levels)
+    got = torch.cat([x for x, _ in DataLoader(ds, batch_size=8, num_workers=2)])
+    assert torch.equal(got, torch.stack([ds[i][0] for i in range(len(ds))]))
+    sd = ScanMeasureDataset(c, VAL, p.slices)
+    for i, item in enumerate(DataLoader(sd, batch_size=1, collate_fn=first_item, num_workers=2)):
+        assert item["wm"] == sd[i]["wm"] and np.array_equal(item["M"], sd[i]["M"], equal_nan=True)
+
+
+def check_probes_use_train_patients_only():
+    """Replace every VAL and TEST image by noise: the fitted files of all linear models stay identical."""
+    from pipeline.training.dispatch import train_named
+    _, p = _aprepared()
+    root = _copy_data("noisy_val_test")
+    rng = np.random.default_rng(0)
+    from PIL import Image
+    for rel in p.slices.loc[p.slices["split"] != TRAIN, "path"]:
+        Image.fromarray(rng.integers(0, 256, (fx.H, fx.W), dtype=np.uint8)).save(root / rel)
+    saved = {}
+    for tag, extra in (("clean", []), ("noisy", [f"paths.data_root={root}"])):
+        for name in PROBES:
+            sets = [f"paths.weights_dir={TMP / ('w_' + tag)}", f"paths.output_dir={TMP / ('o_' + tag)}"] + extra
+            path = train_named([SMOKE, AGE60], sets, name, lambda *a: None)
+            with np.load(path) as z:
+                saved[tag, name] = {k: z[k] for k in z.files}
+    for name in PROBES:
+        a, b = saved["clean", name], saved["noisy", name]
+        assert a.keys() == b.keys() and all(np.array_equal(a[k], b[k]) for k in a), name
+    assert {"template/mean", "fusion/w", "frozen_lr/weight", "atrophy/weight"} <= set(saved["clean", "fusion"])
+    # the members inside the fusion file are the stand-alone models
+    for m in ("frozen_lr", "atrophy"):
+        assert np.array_equal(saved["clean", "fusion"][f"{m}/weight"], saved["clean", m][f"{m}/weight"])
+    assert (TMP / "o_clean" / "runs" / "atrophy_noclahe_s42" / "alignment_check.png").stat().st_size > 1000
+
+
 # ================================================================================================ end to end
 def _run_cli(*args, configs=(SMOKE,)):
     conf = [a for c in configs for a in ("--config", str(c))]
@@ -1076,6 +1358,44 @@ def check_cv_end_to_end_cli():
     _raises(CVError, cv_evaluate, [SMOKE], ["split.n_folds=3"], lambda *a: None)
 
 
+def check_cv_end_to_end_age60():
+    """Version 4 as it runs on Kaggle: every model of configs/age60.yaml on every fold, then the pooled evaluation."""
+    import json
+    from pipeline.config import with_sections
+    from pipeline.data.guard import open_test
+    from pipeline.data.prepare import load_prepared
+    from pipeline.evaluation.cv_pool import fold_configs
+    from pipeline.training.train_probe import load_probe, predict_patients
+    sets = ["split.n_folds=3"]
+    _run_cli("cv", "--set", sets[0], configs=(SMOKE, AGE60))
+    cfgs = fold_configs([SMOKE, AGE60], sets)
+    models = list(cfgs[0].evaluation.models)
+    names = [f"{m}_noclahe_s42" for m in models]
+    pooled = cfgs[0].path("cv_summary_dir")
+    summ = json.loads((pooled / "cv_comparison.json").read_text(encoding="utf-8"))
+    ages = STATE["fixture"]["patients"]["age"]
+    assert summ["n_patients"] == int((ages >= 60).sum()) and sorted(summ["runs"]) == sorted(names + ["age_only (reference)"])
+    for c in cfgs:
+        comp = json.loads((c.path("output_dir") / "evaluation" / "comparison.json").read_text(encoding="utf-8"))
+        assert all(r["threshold_from_val"] == 0.5 for r in comp["runs"].values())
+        weights = sorted(f.name for f in c.path("weights_dir").iterdir() if not f.name.endswith(".json"))
+        assert len(weights) == len(models), weights                            # one weight file per model and fold
+    # the stored predictions are those of the stored files
+    c = cfgs[1]
+    p = load_prepared(c)
+    for m in PROBES:
+        meta = json.loads((c.path("weights_dir") / f"{m}_noclahe_s42.meta.json").read_text(encoding="utf-8"))
+        assert meta["kind"] == "probe" and meta["label_scheme"] == "age60" and meta["split_md5"] == p.split_md5
+        parts = load_probe(c.path("weights_dir") / meta["checkpoint"], meta["members"])
+        with open_test("unit test"):
+            ids, prob, _ = predict_patients(with_sections(c, meta["config"]), p, TEST, torch.device("cpu"), m, *parts)
+        d = pd.read_csv(c.path("output_dir") / "evaluation" / "predictions" / f"{m}_noclahe_s42_test.csv")
+        assert d["patient_id"].tolist() == list(ids) and np.allclose(d["p_pos"], prob, atol=1e-9)
+    first = (pooled / "cv_comparison.csv").read_text(encoding="utf-8")
+    assert _run_cli("cv", "--set", sets[0], configs=(SMOKE, AGE60)).count("already evaluated") == 3
+    assert (pooled / "cv_comparison.csv").read_text(encoding="utf-8") == first
+
+
 def check_memprobe():
     from pipeline.training.memprobe import run_memprobe
     rows = run_memprobe([SMOKE], [f"paths.output_dir={TMP / 'memprobe'}"], steps=1, log=lambda *a: None)
@@ -1092,8 +1412,13 @@ CHECKS = [check_config, check_no_dataset_constants_in_code, check_index, check_m
           check_gradcam_closed_form_mean_mil, check_gradcam_split_graph_equals_full_graph,
           check_gradcam_matches_tensorflow_compute_cams, check_cv_config_paths,
           check_cv_folds_partition_the_cohort, check_cv_pooled_statistics, check_cv_pooled_multiclass,
-          check_end_to_end_cli, check_end_to_end_cli_binary, check_cv_end_to_end_cli, check_memprobe]
-SLOW = {check_end_to_end_cli, check_end_to_end_cli_binary, check_cv_end_to_end_cli, check_memprobe}
+          check_age60_config, check_models_need_two_classes, check_brain_measures, check_slice_alignment,
+          check_linear_probe_and_fusion, check_frozen_feature_cache, check_datasets_in_worker_processes,
+          check_probes_use_train_patients_only,
+          check_end_to_end_cli, check_end_to_end_cli_binary, check_cv_end_to_end_cli, check_cv_end_to_end_age60,
+          check_memprobe]
+SLOW = {check_end_to_end_cli, check_end_to_end_cli_binary, check_cv_end_to_end_cli, check_cv_end_to_end_age60,
+        check_memprobe}
 
 
 def main():

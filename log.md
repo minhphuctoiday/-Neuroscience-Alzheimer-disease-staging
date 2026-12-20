@@ -506,3 +506,42 @@ Không sửa code trong `pipeline/`.
 - Bootstrap của bản 3 nhãn chậm hơn bản 2 nhãn (khoảng 2 phút cho mỗi lần đánh giá trên máy này), nên version 3 trên Kaggle sẽ lâu hơn version 2 một chút.
 
 **Chưa làm:** chưa train version 3 trên dữ liệu thật bằng cấu hình đầy đủ.
+
+## 2026-12-20 — Version 4: người từ 60 tuổi, ResNet50 cố định + hồi quy logistic (chưa train đầy đủ trên dữ liệu thật)
+
+**Yêu cầu:** viết cấu trúc mới cho 166 người từ 60 tuổi theo đề xuất đã duyệt, kiểm tra kỹ; chỉ viết code, phần chạy để trên Kaggle. Version 3 là commit `4ea1967`.
+
+**Vì sao đổi:** version 3 không mô hình nào hơn mốc "chỉ biết tuổi" (balanced accuracy 0,39–0,48 so với 0,495). Ở nhóm trên 35 tuổi, riêng tuổi đã cho AUC 0,71; từ 60 tuổi trở lên chỉ còn khoảng 0,46. Mỗi fold chỉ có khoảng 113 người train, nên mô hình chính là đặc trưng cố định + mô hình tuyến tính.
+
+**File mới:**
+- `configs/age60.yaml`: overlay của version 4 (2 nhãn, tuổi ≥ 60, `label_scheme: age60`, val 15%, ngưỡng cố định 0,5, 6 mô hình). Cấu hình mặc định của v1–v3 không đổi.
+- `pipeline/preprocessing/brain.py`: mặt nạ đầu và não, mức xám chất trắng, 11 số đo teo não mỗi lát, ảnh thu nhỏ để căn lát, làm mờ phần ngoài não. Heuristic tự viết, không phải công cụ tách não chuẩn.
+- `pipeline/probes/features.py`: đặc trưng ResNet50 cố định và số đo não, cache theo **bệnh nhân** nên 5 fold dùng chung. Ghi file nguyên tử. Guard tập test vẫn áp dụng khi đã có cache.
+- `pipeline/probes/align.py`: căn lát vào mẫu dựng từ người train, không dùng nhãn; gộp số đo theo dải lát đã căn.
+- `pipeline/probes/linear.py`: hồi quy logistic (có PCA tuỳ chọn), chọn C bằng CV lồng trong train, hiệu chỉnh Platt, gộp hai mô hình.
+- `pipeline/training/train_probe.py`: train, lưu, nạp, dự đoán 4 mô hình `frozen_lr`, `frozen_lr_dim`, `atrophy`, `fusion`. Trọng số là `.npz` (không pickle). Ghi `probe.json`, `train_shifts.csv`, `alignment_check.png` vào thư mục run.
+- `splits/oasis1_age60_kfold5_seed42_fold0..4.csv`: tạo từ dữ liệu thật (chỉ đọc tên file và CSV). 166 người (85 / 81), mỗi fold 112–113 train, 20 val, 33–34 test; các tập test rời nhau và phủ đủ.
+
+**File sửa:**
+- `configs/oasis1.yaml`: thêm mục `frozen`, `brain`, `atrophy`, `fusion`. `configs/smoke.yaml`: giá trị nhỏ cho dữ liệu giả.
+- `pipeline/config.py`: `Cfg` pickle được (xem lỗi bên dưới); kiểm `fusion.members`, `fusion.weight_range`, `atrophy.bands`; `with_sections` mang theo 4 mục mới.
+- `pipeline/data/datasets.py`: `SliceDataset` nhận thêm mức chất trắng để làm mờ ngoài não; thêm `ScanMeasureDataset`.
+- `pipeline/models/factory.py`, `pipeline/training/dispatch.py`, `pipeline/evaluation/compare.py`, `pipeline/__main__.py`: nhận 4 mô hình mới.
+- `pipeline/training/train_xgb.py`: phần trích đặc trưng chuyển sang `pipeline/probes/features.py`; cách train không đổi. Cache đặc trưng cũ không dùng lại được, lần chạy đầu sẽ trích lại.
+- `tests/pipeline_test.py`: 9 test mới (42 test).
+- `version.md`, `docs/PIPELINE_OASIS.md` (mục 5d), `README.md`: thêm version 4 và **kết quả version 3**. Số liệu version 3 lấy từ log Kaggle người dùng dán, đã đối chiếu lại với log; chưa tạo thư mục `results/` cho version 3.
+
+**Lỗi tìm ra khi viết và kiểm, đã sửa:**
+- `Cfg` không pickle được, nên DataLoader nhiều tiến trình trên Windows báo `RecursionError` rồi treo. Sửa bằng `Cfg.__reduce__`, thêm test `check_datasets_in_worker_processes`.
+- Căn lát bản đầu: ảnh của chính một người nằm trong mẫu nên người đó khớp với chính mình và đứng yên (dữ liệu giả lệch tới 6 lát). Sửa: khi căn một người train thì bỏ người đó khỏi mẫu.
+- Dời mọi người cùng lúc làm vài người nhảy qua lại 1 lát mãi, 4/5 fold không hội tụ. Sửa: dời lần lượt từng người, dừng khi trạng thái lặp lại.
+
+**Kiểm tra trên ảnh thật** (chỉ bước căn lát, dùng ảnh thu nhỏ của 166 người, không train): cả 5 fold hội tụ sau 5–19 vòng, tương quan với mẫu 0,83–0,84. Giữa các fold, độ dời của một người lệch nhau trung vị 1 lát, 90% không quá 2, nhiều nhất 7.
+
+**Kiểm thử:** `python -m tests.pipeline_test` **42/42 đạt** trên dữ liệu giả. Phần mới gồm: thay toàn bộ ảnh val và test bằng nhiễu thì trọng số của 4 mô hình tuyến tính không đổi một số nào (không rò rỉ); mô hình lưu ra trùng với scikit-learn; `cv` 3 fold với cả 6 mô hình, chạy lại bỏ qua fold đã xong và cho bảng giống hệt. Script đo train/val/test của version 2 chạy được với version 4.
+
+**Cần biết khi đọc kết quả sau này:**
+- `frozen_lr` được chọn làm mô hình chính sau khi đã thử nhanh trên chính 166 người này (AUC 0,71; khoảng tin cậy ước chừng 0,62–0,78), nên kết quả có thể hơi lạc quan.
+- `fusion` mặc định gộp ảnh gốc với số đo teo não đã căn lát, tỉ lệ tự do 0–1. Bản trong tài liệu đề xuất ban đầu (ảnh làm mờ, tỉ lệ 0,25–0,75) bật bằng `fusion.members` và `fusion.weight_range`.
+
+**Chưa làm:** chưa chạy đủ 5 fold trên ảnh thật và chưa thử trên GPU; để Kaggle chạy.

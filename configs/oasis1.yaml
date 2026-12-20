@@ -113,7 +113,8 @@ bags:
   train_scan: random             # random | first: which scan of the patient feeds the training bag each epoch
 
 model:
-  name: attn_mil                 # xgb | mean_mil | attn_mil | attention_ms   (python -m pipeline train --model ...)
+  name: attn_mil                 # xgb | mean_mil | attn_mil | attention_ms, and with 2 classes frozen_lr |
+                                 # frozen_lr_dim | atrophy | fusion   (python -m pipeline train --model ...)
   head: ordinal                  # MIL output layer. ordinal: one severity score + ordered cut-points (cumulative-link,
                                  # proportional odds), trained by its likelihood; softmax: one logit per class
   backbone: resnet50             # any torchvision ResNet (resnet18/34/50/101/152)
@@ -145,6 +146,51 @@ xgb:                             # model "xgb": frozen ImageNet ResNet50 feature
   subsample: 0.8
   colsample_bytree: 0.5
   extract_batch: 64
+
+# ---- Linear models on frozen measurements (version 4, 2 classes, no GPU needed). Everything is fitted on the TRAIN
+#      patients of the fold; validation and test patients are only predicted.
+frozen:                          # frozen_lr: the features of "xgb" (xgb.feature_stage / feature_pool, raw slices) +
+  C: [1.0e-5, 1.0e-4, 1.0e-3, 1.0e-2]   # logistic regression; C (inverse L2 strength) by inner CV on TRAIN, AUC
+  inner_folds: 5                 # inner folds (all four linear models)
+  dim:                           # frozen_lr_dim: the same on slices cropped to the head and dimmed outside the brain
+    crop_head: true
+    outside: 0.2                 # share of the brightness kept outside the brain mask
+    blur: 0.02                   # softness (Gaussian sigma) of the mask edge, share of the short image side
+
+brain:                           # heuristic head / brain masks and tissue levels (frozen_lr_dim, atrophy). Lengths are
+                                 # shares of the short image side, areas shares of its square, grey levels shares of
+                                 # the scan's white-matter level (mode of the deep voxels of the middle slices)
+  head_threshold: 14             # smoothed grey level above which a pixel belongs to the head
+  white_matter: {depth: 0.09, min_level: 30, from: 0.33, to: 0.82}   # depth under the skin; part of the scan used
+  tissue: [0.55, 1.45]           # grey levels of brain tissue when looking for the brain
+  skin: 0.032                    # minimum depth under the skin
+  open_radius: 0.016             # opening that detaches the scalp from the brain
+  core_depth: 0.12               # a brain component must reach at least this depth
+  min_component: 0.0065
+  csf_max: 0.6                   # darker than this inside the brain: cerebrospinal fluid
+  gray_max: 0.85                 # up to this: grey matter; above: white matter
+  tissue_max: 1.5
+  ventricle_depth: 0.1           # a dark component that reaches this depth inside the brain mask is a ventricle
+  min_ventricle: 0.0008
+  min_brain: 0.05                # slices with a smaller brain mask are not measured
+
+atrophy:                         # atrophy: brain measures per ALIGNED slice level + PCA + logistic regression.
+  # The slice number is NOT an anatomical level: between two people the same number can be ~25 slices apart. Each scan
+  # is shifted to a template built from the TRAIN patients; `bands` are in slice numbers of the median train patient.
+  align: true                    # false: bands on the raw slice numbers (ablation)
+  max_shift: 45                  # largest shift, in slices
+  min_overlap: 25                # slices a scan must share with the template
+  min_coverage: 0.1              # template levels seen by fewer train patients are not used
+  thumbnail: [64, 44]            # width x height of the head image compared with the template
+  bands: [105, 120, 137, 155]    # 3 bands: [105, 120), [120, 137), [137, 155)
+  pca: 8
+  C: [0.01, 0.1, 1.0]
+  qc_patients: 6                 # train patients drawn in the mask / alignment check picture
+
+fusion:                          # fusion: two of the models above, each calibrated (Platt) on out-of-fold TRAIN
+  members: [frozen_lr, atrophy]  # predictions, then w * logit(first) + (1 - w) * logit(second)
+  weight_range: [0.0, 1.0]       # range of w. A floor (e.g. [0.25, 0.75]) forces a share on a weak member
+  weight_steps: 21
 
 train:
   device: auto                   # auto | cpu | cuda
@@ -178,7 +224,7 @@ evaluation:
   threshold: youden              # youden (chosen on VAL) | fixed
   fixed_threshold: 0.5
   bootstrap: 2000
-  models: [xgb, mean_mil, attn_mil, attention_ms]   # what `python -m pipeline all` trains
+  models: [xgb, mean_mil, attn_mil, attention_ms]   # what `python -m pipeline all` / `cv` trains
 
 explain:
   target_layer: layer4           # last conv stage of the ResNet (any stage name works)

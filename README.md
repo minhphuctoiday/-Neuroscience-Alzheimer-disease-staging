@@ -33,7 +33,11 @@ model is significantly better than a baseline that only knows the age**, and the
 people. A patient-level **k-fold** (`python -m pipeline cv`, every patient tested once) was then run on all 225 patients
 (version 2, 2 classes, tables in `results/v2_kfold5_seed42/`): pooled AUC 0.73-0.79 against 0.71 for age alone; among
 patients of the same age group every model beats the age-only baseline (AUC 0.63-0.71 against 0.51). Version 3 (current
-default) switches to the 3 ordered classes and is not run on the real data yet. All versions: [`version.md`](version.md).
+default) switches to the 3 ordered classes: balanced accuracy 0.39-0.48, **no model beats the age-only baseline (0.495)**.
+Version 4 (`configs/age60.yaml`) keeps the 166 patients aged 60 or more, where age alone no longer separates the classes
+(AUC about 0.46), and uses simpler models: frozen ResNet50 features + logistic regression, compared with XGBoost, a
+fine-tuned ResNet50, brain-atrophy measures on aligned slices and a fusion. It is not trained on the real data yet. All
+versions: [`version.md`](version.md).
 Everything is driven by `configs/*.yaml`. Details (in Vietnamese): [`docs/PIPELINE_OASIS.md`](docs/PIPELINE_OASIS.md).
 
 ```bash
@@ -42,6 +46,7 @@ Everything is driven by `configs/*.yaml`. Details (in Vietnamese): [`docs/PIPELI
 python -m pipeline all --config configs/oasis1.yaml [--config configs/kaggle.yaml]
 python -m pipeline cv  --config configs/oasis1.yaml [--folds 0 1]     # patient-level 5-fold, then pooled evaluation
 python -m pipeline cv  --config configs/oasis1.yaml --config configs/binary.yaml   # the same with 2 classes
+python -m pipeline cv  --config configs/oasis1.yaml --config configs/age60.yaml    # version 4: patients aged 60+
 ```
 
 #### What changed

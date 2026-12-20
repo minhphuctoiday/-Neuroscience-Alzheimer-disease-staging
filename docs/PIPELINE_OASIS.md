@@ -2,11 +2,12 @@
 
 Tài liệu này mô tả pipeline mới trong `pipeline/`, viết lại phần dữ liệu và mô hình để **chặn rò rỉ dữ liệu theo bệnh nhân**. Pipeline Keras cũ chia ảnh theo từng ảnh, xem `docs/LIMITATIONS.md` mục 1.
 
-- **Trạng thái (2026-12-19):**
+- **Trạng thái (2026-12-20):**
   - Code đã kiểm thử trên dữ liệu giả lập (`tests/pipeline_test.py`).
   - **v1** (2 nhãn, một lần chia train/val/test; git tag `v1-holdout-baseline`, kết quả trong `results/v1_holdout_seed42/`): AUC test 0,72–0,82 trên 45 người, **chưa có mô hình nào hơn baseline tuổi một cách có ý nghĩa thống kê**.
   - **v2** (2 nhãn, k-fold theo bệnh nhân, mục 5b; commit `5f15a11`, kết quả trong `results/v2_kfold5_seed42/`): AUC gộp 0,73–0,79 trên 225 người, baseline tuổi 0,71. So trong cùng nhóm tuổi, cả 4 mô hình hơn baseline tuổi có ý nghĩa thống kê (AUC 0,63–0,71 so với 0,51).
-  - **v3** (mặc định hiện tại): **3 nhãn có thứ tự** NonDemented / VeryMild / MildModerate, head thứ bậc, chỉ số đa lớp (mục 5c). **Chưa chạy trên dữ liệu thật.** Bài toán 2 nhãn vẫn chạy được bằng `configs/binary.yaml`.
+  - **v3** (mặc định hiện tại): **3 nhãn có thứ tự** NonDemented / VeryMild / MildModerate, head thứ bậc, chỉ số đa lớp (mục 5c); commit `4ea1967`. Trên 225 người, balanced accuracy 0,39–0,48, **không mô hình nào hơn baseline tuổi (0,495)**; 3 mô hình MIL gần như không đoán VeryMild (số liệu trong `version.md`). Bài toán 2 nhãn vẫn chạy được bằng `configs/binary.yaml`.
+  - **v4** (mục 5d; thêm `configs/age60.yaml`): 166 người từ 60 tuổi, 2 nhãn, mô hình chính là đặc trưng ResNet50 cố định + hồi quy logistic. **Chưa train đầy đủ trên dữ liệu thật.**
 - **Nguyên tắc:**
   - Mọi giá trị (đường dẫn, nhãn, tỉ lệ chia, siêu tham số) nằm trong `configs/*.yaml`. Test `check_no_dataset_constants_in_code` quét code để bắt giá trị viết cứng.
   - Seed cố định (`seed: 42`).
@@ -178,6 +179,34 @@ Các lựa chọn sau được chốt **trước khi chạy** trên dữ liệu 
   3. AUC "có suy giảm" hiệu chỉnh tuổi > 0,5, khoảng tin cậy không chứa 0,5.
   - Mốc tham khảo từ các bài chia theo người trên OASIS-1 (không phải chuẩn bắt buộc): CN vs có suy giảm AUC khoảng 0,64–0,78; CN vs CDR 0,5 khoảng 0,60; CDR 0,5 vs ≥1 khoảng 0,60; balanced accuracy từng cặp 0,57–0,67. Mục tiêu ước lượng cho 3 lớp: balanced accuracy ≳ 0,55 và QWK ≳ 0,4.
 
+## 5d. Version 4: cohort từ 60 tuổi, mô hình tuyến tính trên đặc trưng cố định (`configs/age60.yaml`)
+
+`configs/age60.yaml` là overlay đặt sau `oasis1.yaml`, trước `kaggle.yaml`. Nó kế thừa `binary.yaml` (2 nhãn), đặt `label_scheme: age60` nên file split, kết quả và trọng số tách riêng (`oasis1_age60`). Cấu hình mặc định (v3) không đổi.
+
+- **Cohort:** tuổi ≥ 60, 166 người (85 / 81). Mỗi fold: 112–113 train, 20 val, 33–34 test. Phân tầng theo nhãn × nhóm tuổi 60–69 / 70–79 / 80+.
+- **Ngưỡng:** cố định 0,5. Mọi mô hình đều train với hai lớp cân bằng.
+- **Mô hình** (`evaluation.models`): `frozen_lr` là mô hình chính; `xgb`, `mean_mil`, `atrophy`, `frozen_lr_dim`, `fusion` để so sánh.
+
+| Tên | Đầu vào | Phần được fit (chỉ trên train của fold) |
+|---|---|---|
+| `frozen_lr` | Đặc trưng GAP layer4 (2048) của mọi lát, ảnh gốc, trung bình theo người; giống hệt đầu vào của `xgb` | chuẩn hoá → hồi quy logistic |
+| `frozen_lr_dim` | Như trên, nhưng lát được cắt theo đầu và phần ngoài não chỉ giữ 20% độ sáng (`frozen.dim`) | như trên |
+| `atrophy` | 11 số đo mỗi lát (`brain.MEASURES`), gộp theo 3 dải lát **đã căn** (`atrophy.bands`), trung bình các lần chụp | mẫu căn lát, trung vị điền chỗ thiếu, chuẩn hoá → PCA 8 → hồi quy logistic |
+| `fusion` | Hai mô hình trong `fusion.members` | hiệu chỉnh Platt từng thành viên, rồi `w·logit₁ + (1 − w)·logit₂` |
+
+- **Chọn tham số:** `C` chọn bằng 5-fold lồng bên trong train, theo AUC. Platt và `w` fit trên dự đoán out-of-fold của train. Val chỉ được in ra log; riêng `mean_mil` dùng val để dừng sớm và `xgb` dùng val để chọn grid như trước.
+- **Căn lát** (`pipeline/probes/align.py`): số lát không phải là tầng giải phẫu, hai người có thể lệch nhau khoảng 25 lát.
+  - Mẫu là ảnh thu nhỏ trung bình của từng tầng, dựng từ người train, mỗi người một lần chụp, không dùng nhãn.
+  - Từng lần chụp được dời một số lát nguyên tới vị trí giống nhất với mẫu của **những người khác**, lặp tới khi không ai dời nữa.
+  - Người val và test được căn từng người một vào mẫu đã xong, nên không làm thay đổi mẫu.
+- **Mặt nạ não** (`pipeline/preprocessing/brain.py`) là heuristic tự viết (ngưỡng, khoảng cách tới da, bao lồi), không phải công cụ tách não chuẩn. Nó ổn ở tầng não thất trở lên và thô ở đáy sọ. Xem `runs/atrophy_*/alignment_check.png`: các ô cùng cột phải là cùng một tầng, đường đỏ phải bám theo não.
+- **Cache theo người** (`pipeline/probes/features.py`): đặc trưng ResNet50 và số đo não không phụ thuộc fold, nên mỗi người chỉ tính một lần cho cả 5 fold. Đọc tập test ngoài bước đánh giá vẫn bị chặn, kể cả khi đã có cache.
+- **Trọng số:** 4 mô hình tuyến tính lưu thành `.npz` (mảng số thuần, không pickle), `xgb` là `.ubj`, `mean_mil` là `.pt`. Đủ 5 fold là 30 file, chưa tính `.meta.json`.
+- **Tuỳ chọn:**
+  - gộp có sàn cho mỗi nhánh, dùng ảnh làm mờ: `--set "fusion.members=[frozen_lr_dim, atrophy]" --set "fusion.weight_range=[0.25, 0.75]"`;
+  - `atrophy` không căn lát: `--set atrophy.align=false`.
+- 4 mô hình tuyến tính chỉ nhận 2 nhãn; gọi với cấu hình 3 nhãn sẽ báo lỗi ngay.
+
 ## 6. Grad-CAM / Grad-CAM++ (`python -m pipeline gradcam`)
 
 - **Công thức giữ nguyên:**
@@ -228,6 +257,11 @@ python -m pipeline cv-evaluate    --config ...             # chỉ bước gộp
 
 # bài toán 2 nhãn (v1/v2): thêm configs/binary.yaml NGAY SAU oasis1.yaml (trước kaggle.yaml)
 python -m pipeline cv --config configs/oasis1.yaml --config configs/binary.yaml --config configs/kaggle.yaml
+
+# version 4 (mục 5d): người từ 60 tuổi
+python -m pipeline cv --config configs/oasis1.yaml --config configs/age60.yaml --config configs/kaggle.yaml
+# không có GPU: bỏ mean_mil
+python -m pipeline cv --config configs/oasis1.yaml --config configs/age60.yaml --set "evaluation.models=[frozen_lr, xgb, atrophy, frozen_lr_dim, fusion]"
 ```
 
 - `--config` lặp được (file sau ghi đè file trước). `--set khóa=giá_trị` ghi đè một khóa; khóa sai chính tả bị báo lỗi.
