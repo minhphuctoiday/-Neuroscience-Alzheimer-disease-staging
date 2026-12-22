@@ -1,16 +1,19 @@
+import Operations from './Operations'
 import {QRCodeSVG} from 'qrcode.react'
 import React,{useState as use,useEffect,createContext,useContext} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LayoutGrid,Users,ScanLine,History,FileText,Database,Brain,ChartColumn,Layers,ShieldCheck,LogOut,Activity,Menu,Plus,Maximize,Clock,Check,ArrowLeft,FileDown,UploadCloud,ArrowRight,CalendarDays,Lock,BookOpen,ChevronRight} from 'lucide-react'
+import {HardDrive,LayoutGrid,Users,ScanLine,History,FileText,Database,Brain,ChartColumn,Layers,ShieldCheck,LogOut,Activity,Menu,Plus,Maximize,Clock,Check,ArrowLeft,FileDown,UploadCloud,ArrowRight,CalendarDays,Lock,BookOpen,ChevronRight} from 'lucide-react'
 import records from './samples.js'
 import data from './data.js'
 import './style.css'
 import './studio.css'
 import './app.css'
 
-const titles={desk:'Tổng quan',patients:'Bệnh nhân',create:'Phân tích MRI',history:'Lịch sử đọc phim',reports:'Báo cáo',reader:'Phòng đọc MRI',sheet:'Phiếu kết quả',profile:'Hồ sơ bệnh nhân',admin:'Tổng quan',users:'Tài khoản',models:'Quản lý mô hình',access:'Phân quyền',logs:'Nhật ký hệ thống',oasis:'Ca mẫu OASIS-1',xai:'Thư viện XAI',research:'Hiệu suất mô hình'}
-const icons={desk:LayoutGrid,patients:Users,create:ScanLine,history:History,reports:FileText,admin:LayoutGrid,users:Users,models:Layers,access:ShieldCheck,logs:Clock,oasis:Activity,xai:Brain,research:ChartColumn}
+const titles={backups:'Sao lưu và khôi phục',desk:'Tổng quan',patients:'Bệnh nhân',create:'Phân tích MRI',history:'Lịch sử đọc phim',reports:'Báo cáo',reader:'Phòng đọc MRI',sheet:'Phiếu kết quả',profile:'Hồ sơ bệnh nhân',admin:'Tổng quan',users:'Tài khoản',models:'Quản lý mô hình',access:'Phân quyền',logs:'Nhật ký hệ thống',oasis:'Ca mẫu OASIS-1',xai:'Thư viện XAI',research:'Hiệu suất mô hình'}
+const icons={backups:HardDrive,desk:LayoutGrid,patients:Users,create:ScanLine,history:History,reports:FileText,admin:LayoutGrid,users:Users,models:Layers,access:ShieldCheck,logs:Clock,oasis:Activity,xai:Brain,research:ChartColumn}
 const names={attn_mil:'Attention MIL',mean_mil:'Mean MIL',attention_ms:'AttentionMS-Net',xgb:'ResNet50 + XGB'}
+const modelNames={...names,stage4:'MobileNetV3 · 4 mức'}
+const hasCam=s=>!['xgb','stage4'].includes(s.result?.key)
 const ids=[122,383,557,546,44,38,93,89],levels=['Không sa sút','Rất nhẹ','Nhẹ','Trung bình'],pred=[[0,1,1,1,2,1,3,3],[0,2,1,2,2,2,3,3]],nets=['ResNet50','VGG16']
 const fmt=(n:number)=>n.toLocaleString('vi-VN',{maximumSignificantDigits:4})
 const when=t=>new Date(t).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})
@@ -28,7 +31,7 @@ function Photo({s,col=0,idx=0}){
  const x=[11,278,545,812,1080][col?col+2*s.net:0],y=[86,369,653,936,1220,1503,1787,2070][s.sample]
  return <svg className="scan" viewBox={x+' '+y+' 243 243'} overflow="hidden"><image href="/grid.png" width="1333" height="2325"/></svg>
 }
-const ViewImg=({s,idx=0})=><div className="miniFilm"><Photo s={s} idx={idx}/>{s.result?.key!=='xgb'&&<Photo s={s} idx={idx} col={1}/>}</div>
+const ViewImg=({s,idx=0})=><div className="miniFilm"><Photo s={s} idx={idx}/>{hasCam(s)&&<Photo s={s} idx={idx} col={1}/>}</div>
 async function api(path,body?:any){
  const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-BV':'1',...(body instanceof FormData?{}:{'Content-Type':'application/json'})},body:body instanceof FormData?body:JSON.stringify(body)})
  if(!res.ok){let msg=(await res.json().catch(()=>({}))).detail;throw new Error(typeof msg==='string'?msg:'Không thể xử lý. Kiểm tra dữ liệu và kết nối máy chủ.')}
@@ -54,11 +57,11 @@ function App(){
  set(await api('state'));dialogSet(null);if(after)after(x)
  }catch(e){if(e.message==='Vui lòng đăng nhập.'){drafts.clear();set(null)};err(e.message)}finally{wait(false)}
  }
- const [key,num]=hash.slice(1).split('/'),admin=d?.user.role==='admin',main=admin?['admin','users','models','access','logs',...(d.settings.viewpatients?['patients']:[])]:['desk','patients','create','history','reports'],more=['oasis','xai','research']
+ const [key,num]=hash.slice(1).split('/'),admin=d?.user.role==='admin',main=admin?['admin','users','models','access','backups','logs',...(d.settings.viewpatients?['patients']:[])]:['desk','patients','create','history','reports'],more=['oasis','xai','research']
  const active=[...main,...more,...(!admin?['reader','profile','sheet']:[])].includes(key)?key:main[0]
  React.useLayoutEffect(()=>{document.body.className=(active==='reader'&&d?'dark ':'')+(menu?'open ':'')+(!d?'login':'')},[active,menu,d])
  const navItems=all=>all.map(k=>{const I=icons[k];return <a key={k} href={'#'+k} onClick={()=>show(false)} className={'nav '+(k===active?'on':'')}><I/>{titles[k]}</a>})
- const page={desk:Desk,admin:Admin,patients:Patients,profile:Profile,create:Create,history:Queue,reports:Queue,reader:Reader,sheet:Sheet,oasis:Oasis,xai:Research,research:Research,users:Accounts,models:Models,logs:Logs,access:Access}[active]
+ const page={backups:BackupPage,desk:Desk,admin:Admin,patients:Patients,profile:Profile,create:Create,history:Queue,reports:Queue,reader:Reader,sheet:Sheet,oasis:Oasis,xai:Research,research:Research,users:Accounts,models:Models,logs:Logs,access:Access}[active]
  const Page=page,u=d?.user
  return <C.Provider value={{d,active,id:Number(num),send,dialogSet,err,busy,admin,drafts}}>
  {d===undefined?<div className="p-10">Đang kết nối…</div>:!d?<main><article className="auth"><Logo/><div><h2>Đăng nhập hệ thống MRI</h2><p>Chẩn đoán hình ảnh · Môi trường nghiên cứu</p></div>
@@ -70,7 +73,7 @@ function App(){
  {dialog&&d&&<div className="veil"><article className="pop"><button type="button" className="exit" aria-label="Đóng" onClick={()=>dialogSet(null)}>×</button>{dialog}</article></div>}
  {busy&&<div className="veil"><article role="status">{busy==='screening'?'Đang kiểm tra từng ảnh và phân tích nếu cả bộ đạt yêu cầu…':'Đang xử lý…'}</article></div>}{error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
 }
-function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đọc phim và lập phiếu cho ca do mình tạo. Chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. Mô hình dự đoán hai nhóm theo ngưỡng của fold đã chọn.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Trong phòng đọc, dùng phím ← → để đổi lát, kéo vạch để so sánh ảnh và chọn tối đa 5 lát cho phiếu. Lát đầu là ảnh chính. Bản tạm được giữ khi chuyển màn hình trong cùng tab. Lưu nháp trước khi đóng tab hoặc đăng xuất. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
+function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đọc phim và lập phiếu cho ca do mình tạo. Chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. OASIS dự đoán hai nhóm theo ngưỡng của fold đã chọn. Chế độ bốn mức thử nghiệm dùng một lát và mô hình riêng.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Trong phòng đọc, dùng phím ← → để đổi lát, kéo vạch để so sánh ảnh và chọn tối đa 5 lát cho phiếu. Lát đầu là ảnh chính. Bản tạm được giữ khi chuyển màn hình trong cùng tab. Lưu nháp trước khi đóng tab hoặc đăng xuất. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
 function Cards({items}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}><div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}
 function Desk(){
  const {d,dialogSet}=ctx(),c=d.counts,s=d.studies.find(v=>v.stage<2)||d.studies[0]
@@ -78,7 +81,7 @@ function Desk(){
  <div className="flex wrap"><a href="#create" className="btn"><Plus/>Phân tích MRI</a><button className="sec" onClick={()=>dialogSet(<PatientForm/>)}><Users/>Thêm bệnh nhân</button></div></div></div>
  <Cards items={[[Users,'Bệnh nhân',c.patients,'Tổng số hồ sơ'],[ScanLine,'Ca MRI',c.total,'Đã tiếp nhận'],[Clock,'Cần xử lý',c.pending,'Chờ đọc hoặc bản nháp'],[Check,'Đã hoàn tất',c.total-c.pending,'Báo cáo có thể in']]}/>
  <div className="dash"><article><div className="head"><h2>Ca MRI của tôi</h2><a href="#history" className="link">Xem tất cả <ArrowRight/></a></div><StudyTable list={d.studies.slice(0,5)}/></article>
- {s&&<article className="featured"><div className="head"><h2>{s.stage===2?'Vừa hoàn tất':'Tiếp tục đọc phim'}</h2><Tag s={s.stage}/></div><Who p={d.patients.find(p=>p.id===s.patient)}/><ViewImg s={s}/><div className="caption">{s.result?names[s.result.key]:'Ảnh mẫu · MRI gốc và Grad-CAM'}</div><a href={'#reader/'+s.id} className="wide sec"><ScanLine/>Mở phòng đọc</a></article>}</div></>
+ {s&&<article className="featured"><div className="head"><h2>{s.stage===2?'Vừa hoàn tất':'Tiếp tục đọc phim'}</h2><Tag s={s.stage}/></div><Who p={d.patients.find(p=>p.id===s.patient)}/><ViewImg s={s}/><div className="caption">{s.result?modelNames[s.result.key]:'Ảnh mẫu · MRI gốc và Grad-CAM'}</div><a href={'#reader/'+s.id} className="wide sec"><ScanLine/>Mở phòng đọc</a></article>}</div></>
 }
 function StudyTable({list}){
  const {d}=ctx()
@@ -104,29 +107,49 @@ function Profile(){
  return <><Back to="patients"/><article><div className="head"><Who p={p}/><div className="flex wrap"><button className="sec" onClick={()=>dialogSet(<PatientForm p={p}/>)}>Chỉnh sửa</button><a className="btn" href={'#create/'+id}>Phân tích MRI</a></div></div><p>{p.sex} · {p.year}</p><p>{p.note}</p></article><article><h2>Ca MRI tôi đã tạo</h2><StudyTable list={d.studies.filter(s=>s.patient===id)}/></article></>
 }
 function ModelsInput({m,M,f,F}){return <div className="flex wrap"><select aria-label="Mô hình" value={m} onChange={e=>M(e.target.value)}>{Object.keys(names).map(k=><option key={k} value={k}>{names[k]}</option>)}</select><select aria-label="Fold" value={f} onChange={e=>F(+e.target.value)}>{[0,1,2,3,4].map(i=><option key={i} value={i}>Fold {i}</option>)}</select></div>}
+function StageScores({r}){
+ return <div className="stageScores">{levels.map((label,i)=><div key={label} className={i===r.level?'winning':''}><span>{label}</span><progress value={r.scores[i]} max={1}/><b>{percent(r.scores[i])}</b></div>)}<small>Điểm mô hình trên một lát cắt, chưa hiệu chuẩn thành nguy cơ bệnh.</small></div>
+}
+function sourceLabel(r){
+ const src=r.input
+ return src?src.format+(src.first?' · Lát '+src.first+'–'+(src.first+src.count-1)+' trên '+src.depth:''):''
+}
+function kind(file){
+ const name=file?.name.toLowerCase()||''
+ if(name.endsWith('.nii')||name.endsWith('.nii.gz'))return 'NIfTI'
+ if(name.endsWith('.dcm')||name.endsWith('.dicom'))return 'DICOM'
+ return ['image/jpeg','image/png'].includes(file?.type)?'Ảnh':''
+}
 function Create(){
+ const [start,A]=use(''),[count,C]=use(''),[four,stage]=use(false)
  const {d,id,send,err}=ctx(),[pid,P]=use(d.patients.find(p=>p.id===id)?.id??(id?0:d.patients[0]?.id)),[files,set]=use<File[]>([]),[sample,S]=use(-1),[net,N]=use(0),[m,M]=use(d.settings.model),[f,F]=use(d.settings.fold),[src,preview]=use('')
- useEffect(()=>{if(files.length){const url=URL.createObjectURL(files[0]);preview(url);return()=>URL.revokeObjectURL(url)}},[files])
- function clearSelection(){set([]);S(-1);preview('');err('')}
+ const format=kind(files[0]),volume=format==='NIfTI'
+ useEffect(()=>{if(format==='Ảnh'){const url=URL.createObjectURL(files[0]);preview(url);return()=>URL.revokeObjectURL(url)}},[files])
+ function clearSelection(){A('');C('');stage(false);set([]);S(-1);preview('');err('')}
  function choose(list){
   const a=Array.from<File>(list)
   clearSelection()
   if(!a.length)return
-  if(a.length>128||a.reduce((n,x)=>n+x.size,0)>99*1024**2||a.some(x=>!['image/jpeg','image/png'].includes(x.type)))return err('Chọn tối đa 128 tệp JPG hoặc PNG, tổng dưới 99 MB.')
+  if(a.length>128||a.reduce((n,x)=>n+x.size,0)>99*1024**2||a.some(x=>!kind(x)||kind(x)!==kind(a[0])))return err('Chọn cùng định dạng JPG/PNG, DICOM hoặc NIfTI. Tối đa 128 tệp và 99 MB.')
+  if(kind(a[0])==='NIfTI'&&a.length!==1)return err('Chỉ chọn một thể tích NIfTI.')
   set(a)
  }
- const ready=!!pid&&(files.length>0||sample>=0)
- function submit(){if(!ready)return;const form=new FormData();form.set('patient',pid);form.set('net',String(net));form.set('model',m);form.set('fold',String(f));form.set('sample',files.length?'-1':String(sample));files.forEach(x=>form.append('files',x));send('studies',form,n=>location.hash='reader/'+n)}
+ const ready=!!pid&&(!volume||((!start||(+start>=1&&+start<=2048&&Number.isInteger(+start)))&&(four||!count||(+count>=1&&+count<=128&&Number.isInteger(+count)))))&&(files.length>0||sample>=0)
+ function submit(){if(!ready)return;const form=new FormData();form.set('patient',pid);form.set('net',String(net));form.set('model',four?'stage4':m);if(volume){form.set('start',start||'0');form.set('count',four?'1':count||'0')};form.set('fold',String(f));form.set('sample',files.length?'-1':String(sample));files.forEach(x=>form.append('files',x));send('studies',form,n=>location.hash='reader/'+n)}
  return <><article><div className="flex wrap"><h2>1. Chọn hồ sơ</h2><select aria-label="Bệnh nhân" value={pid||''} onChange={e=>{clearSelection();P(+e.target.value)}}>{!pid&&<option value="">Chọn hồ sơ</option>}{d.patients.map(p=><option key={p.id} value={p.id}>BN-{p.id} · {p.name}</option>)}</select><a className="link" href="#patients">Quản lý hồ sơ</a></div></article>
  <div className="two"><article><h2>2. Chuẩn bị ảnh MRI</h2><p className="my-3">Chọn các lát cắt liên tiếp cùng kích thước, cùng hướng và cùng một lần chụp đã loại bỏ thông tin nhận dạng. Ảnh và kết quả được lưu trong PostgreSQL trên máy.</p>
- <label className="upload cursor-pointer" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files)}}><UploadCloud/><b>Chọn hoặc thả ảnh MRI vào đây</b><small>PNG, JPG · 1–128 lát cắt · tổng dưới 99 MB</small><input type="file" hidden multiple accept="image/png,image/jpeg" onChange={e=>{choose(e.target.files);e.target.value=''}}/></label>
+ <label className="upload cursor-pointer" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files)}}><UploadCloud/><b>Chọn hoặc thả ảnh MRI vào đây</b><small>JPG, PNG, DICOM (.dcm) hoặc NIfTI (.nii, .nii.gz) · tối đa 99 MB</small><input type="file" hidden multiple accept="image/png,image/jpeg,.dcm,.dicom,.nii,.nii.gz" onChange={e=>{choose(e.target.files);e.target.value=''}}/></label>
  <h3 className="section">Hoặc mở ca mẫu 4 mức</h3><div className="thumbs set">{ids.map((n,i)=><button className={!files.length&&sample===i?'pick':''} key={i} onClick={()=>{S(i);set([]);err('')}}><Photo s={{sample:i}}/>#{n}</button>)}</div></article>
- <article><h2>3. Kiểm tra đầu vào</h2><div className="casepic my-4">{files.length?(src&&<img src={src} alt="Ảnh đầu tiên"/>):sample>=0?<Photo s={{sample}}/>:<span className="text-white">Chọn ảnh MRI hoặc một ca mẫu</span>}</div>
- {files.length?<><details className="my-3"><summary>Danh sách {files.length} ảnh đã chọn</summary><ol className="max-h-48 overflow-auto">{files.map((file,i)=><li key={i}>{i+1}. {file.name}</li>)}</ol></details><button className="link" onClick={clearSelection}>Bỏ bộ ảnh</button><ModelsInput {...{m,M,f,F}}/><p className="my-3">{files.length} lát cắt · OASIS-1, hai nhóm. {m==='xgb'?'XGBoost không có Grad-CAM.':'Tạo Grad-CAM và Grad-CAM++ trên CPU.'}</p></>:sample>=0?<><select value={net} onChange={e=>N(+e.target.value)}>{nets.map((n,i)=><option key={n} value={i}>{n}</option>)}</select><p className="my-3">Ảnh mẫu #{ids[sample]} · Kết quả có sẵn từ thí nghiệm ngoài OASIS-1. Chỉ ghép với hồ sơ giả lập.</p></>:null}
+ <article><h2>3. Kiểm tra đầu vào</h2><div className="casepic my-4">{files.length?(format==='Ảnh'?(src&&<img src={src} alt="Ảnh đầu tiên"/>):<div className="volumeInfo"><Layers/><b>{format} · {files.length} tệp</b><span>Đọc và kiểm tra tại máy chủ cục bộ khi phân tích.</span></div>):sample>=0?<Photo s={{sample}}/>:<span className="text-white">Chọn ảnh MRI hoặc một ca mẫu</span>}</div>
+ {files.length?<><details className="my-3"><summary>Danh sách {files.length} ảnh đã chọn</summary><ol className="max-h-48 overflow-auto">{files.map((file,i)=><li key={i}>{i+1}. {file.name}</li>)}</ol></details><button className="link" onClick={clearSelection}>Bỏ bộ ảnh</button><label className="modePick">Chế độ phân tích<select value={four?'four':'two'} onChange={e=>stage(e.target.value==='four')}>
+ <option value="two">OASIS-1 · Hai nhóm</option><option disabled={files.length!==1} value="four">Bốn mức · Một lát (nghiên cứu)</option></select></label>
+ {volume&&<><div className="volumeControls"><label>Lát bắt đầu<input aria-label="Lát bắt đầu" type="number" min="1" max="2048" placeholder="Giữa thể tích" value={start} onChange={e=>A(e.target.value)}/></label><label>Số lát<input aria-label="Số lát" type="number" min="1" max="128" placeholder="Tối đa 15" disabled={four} value={four?'1':count} onChange={e=>C(e.target.value)}/></label></div><small>Lát ngang từ 1 sau khi quy về RAS. Để trống để lấy vùng giữa. Chỉ NIfTI-1 3D.</small></>}
+ {format==='DICOM'&&<p className="my-3">DICOM MR đơn khung, không nén. Các lát được sắp theo tọa độ. Dùng ảnh đã ẩn danh.</p>}
+ {four?<div className="opsNotice">MobileNetV3 · Falah/Alzheimer_MRI. Kết quả trên 1 ảnh, không dùng để kết luận lâm sàng. Không có Grad-CAM.</div>:<><ModelsInput {...{m,M,f,F}}/><p className="my-3">{volume?'Lát ngang từ thể tích':files.length+' lát cắt'} · OASIS-1, hai nhóm. {m==='xgb'?'XGBoost không có Grad-CAM.':'Tạo Grad-CAM và Grad-CAM++ trên CPU.'}</p></>}</>:sample>=0?<><select value={net} onChange={e=>N(+e.target.value)}>{nets.map((n,i)=><option key={n} value={i}>{n}</option>)}</select><p className="my-3">Ảnh mẫu #{ids[sample]} · Kết quả có sẵn từ thí nghiệm ngoài OASIS-1. Chỉ ghép với hồ sơ giả lập.</p></>:null}
  <button className="btn wide disabled:opacity-50 disabled:cursor-not-allowed" disabled={!ready} onClick={submit}><ScanLine/>{files.length?'Kiểm tra ảnh và phân tích AI':sample>=0?'Mở phòng đọc mẫu':!pid?'Chưa chọn hồ sơ':'Chưa chọn ảnh'}</button></article></div>
  <Note>Kiểm tra ảnh mờ, trùng, độ tương phản và độ tương đồng giữa các lát. Hãy tự xác nhận mã bệnh nhân và lần chụp. MobileNetV3-Small sàng lọc từng ảnh tải lên. Nếu một ảnh không đạt, toàn bộ ca sẽ dừng trước khi phân tích và lưu. Bộ lọc thử nghiệm có thể nhận nhầm. Một lát cắt đơn lẻ không tương đương một ca đầy đủ trong nghiên cứu.</Note></>
 }
-const resultText=s=>s.result?(s.result.positive?'Nhóm có sa sút trí tuệ':'Nhóm không sa sút trí tuệ'):levels[pred[s.net][s.sample]]
+const resultText=s=>s.result?.key==='stage4'?levels[s.result.level]:s.result?(s.result.positive?'Nhóm có sa sút trí tuệ':'Nhóm không sa sút trí tuệ'):levels[pred[s.net][s.sample]]
 function weightsFor(s):number[]|null{
  const values=s?.result?.attention
  if(!Array.isArray(values)||values.length!==s.total||!values.every(x=>Number.isFinite(x)&&x>=0))return null
@@ -165,7 +188,7 @@ function Reader(){
   return()=>window.removeEventListener('keydown',keys)
  },[v,preview])
  if(!v)return <Back to="history"/>
- const s={...v,net},r=s.result,cam=r?.key!=='xgb',done=s.stage===2
+ const s={...v,net},r=s.result,cam=hasCam(s),done=s.stage===2
  const patient=d.patients.find(p=>p.id===s.patient)
  function edit(text,model,chosen=slices){
   if(done)return
@@ -203,11 +226,12 @@ function Reader(){
   <div className="sliceLine"><b>Trọng số cao nhất</b>{!done&&<button className="link" onClick={()=>{if(temp&&slices.join()!==initial.join()&&!confirm("Thay danh sách ảnh đã chọn bằng các lát có trọng số cao nhất?"))return;edit(note,net,top);I(top[0])}}>Dùng {top.length} lát này cho phiếu</button>}</div>
   <div className="peakRow">{top.map(i=><button key={i} aria-pressed={idx===i} onClick={()=>I(i)}><Photo s={s} idx={i}/><b>Lát {i+1}</b><span>{percent(weights[i])}</span></button>)}</div>
  </>}
- <small>{cam?'Màu nóng ước lượng vùng ảnh hưởng đến mô hình, không định vị tổn thương.':'Không có Grad-CAM cho mô hình XGBoost.'}</small></article>
+ <small>{cam?'Màu nóng ước lượng vùng ảnh hưởng đến mô hình, không định vị tổn thương.':'Mô hình này không cung cấp bản đồ Grad-CAM.'}</small></article>
  <article className="findings"><div className="head"><h2>Kết quả AI</h2>{!r&&<select value={net} disabled={done} onChange={e=>edit(note,+e.target.value)}>{nets.map((n,i)=><option key={i} value={i}>{n}</option>)}</select>}</div>
- <small>{r?names[r.key]+' · OASIS-1 · Fold '+r.fold:'Ảnh mẫu 4 mức ngoài OASIS-1'}</small><h2 className="reading">{resultText(s)}</h2>
+ <small>{r?.key==='stage4'?modelNames.stage4+' · '+r.source:r?names[r.key]+' · OASIS-1 · Fold '+r.fold:'Ảnh mẫu 4 mức ngoài OASIS-1'}</small><h2 className="reading">{resultText(s)}</h2>
  {r&&<p className="my-3">{r.screening ? 'Đã qua bộ lọc đầu vào · '+r.screening.count+'/'+s.total+' ảnh · '+r.screening.method : 'Ca cũ chưa có thông tin sàng lọc ảnh.'}</p>}
- {r?<><p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p><p className="my-3">Kết quả nhị phân cho cả bộ ảnh, không xác định giai đoạn Alzheimer.</p></>:<><div className="levels">{levels.map((l,i)=><span key={i} className={l===resultText(s)?'lit':''}>{l}</span>)}</div><p>Nhãn gốc · {levels[Math.floor(s.sample/2)]}</p><p>{nets[1-net]} · {levels[pred[1-net][s.sample]]}</p></>}
+ {r?.input&&<small>{sourceLabel(r)} · {(r.elapsed_ms/1000).toFixed(2)} giây</small>}
+ {r?.key==='stage4'?<StageScores r={r}/>:r?<><p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p><p className="my-3">Kết quả nhị phân cho cả bộ ảnh, không xác định giai đoạn Alzheimer.</p></>:<><div className="levels">{levels.map((l,i)=><span key={i} className={l===resultText(s)?'lit':''}>{l}</span>)}</div><p>Nhãn gốc · {levels[Math.floor(s.sample/2)]}</p><p>{nets[1-net]} · {levels[pred[1-net][s.sample]]}</p></>}
  {s.total>1&&<div className="sliceChoice">
   <div className="sliceLine"><b>Ảnh trên phiếu</b><span>{slices.length}/5</span></div>
   <small>Lát đầu tiên là ảnh chính. Các lát còn lại vào phụ lục.</small>
@@ -248,13 +272,13 @@ function Sheet(){
  <Report s={s} mode={mode} draft={false}/></>
 }
 function Report({s,mode,draft}){
- const id=s.id,p=s.snapshot,r=s.result,model=r?names[r.key]:nets[s.net]
+ const id=s.id,p=s.snapshot,r=s.result,model=r?modelNames[r.key]:nets[s.net]
  const selection:number[]=p.slices??[0],weights=weightsFor(s)
- const classification=r?'Phân nhóm AI':'Mức độ AI dự đoán (ảnh mẫu)'
+ const classification=r?.key==='stage4'?'Mức dự đoán thử nghiệm':r?'Phân nhóm AI':'Mức độ AI dự đoán (ảnh mẫu)'
  const codes=['Mã hồ sơ bệnh nhân: BN-'+s.patient,'Mã phiếu: MRI-'+id]
  const summary=mode==='summary'?[...codes,'Hoàn tất: '+when(s.updated),classification+': '+resultText(s),
   'Mô hình: '+model,'Lát chính: '+(selection[0]+1),'Chỉ dùng cho nghiên cứu. Không thay thế chẩn đoán của bác sĩ.']:codes
- const captions=r?.key==='xgb'?['Ảnh MRI gốc']:['Ảnh MRI gốc','Grad-CAM','Grad-CAM++']
+ const captions=!hasCam(s)?['Ảnh MRI gốc']:['Ảnh MRI gốc','Grad-CAM','Grad-CAM++']
  const group=(i:number)=><div className="reportSlice" key={i}>
   {s.total>1&&<div className="sliceLine"><b>Lát {i+1}/{s.total}</b>{weights&&<span>Attention · {percent(weights[i])}</span>}</div>}
   <div className="mrImages">{captions.map((title,col)=><figure key={title}><Photo s={s} col={col} idx={i}/><figcaption>{title}</figcaption></figure>)}</div>
@@ -271,10 +295,12 @@ function Report({s,mode,draft}){
    {mode!=='off'&&<figure className={'mrQR '+mode}><QRCodeSVG value={summary.join('\n')} level="M" marginSize={4} size={184} title="Mã QR ngoại tuyến"/><figcaption>{mode==='summary'?'Quét QR xem tóm tắt':'Mã hồ sơ và mã phiếu'}</figcaption></figure>}
   </div>
   <h3>Kỹ thuật phân tích</h3>
-  <div>Phân tích ảnh cộng hưởng từ (MRI) não bằng <strong>{model}</strong>. {r?'OASIS-1 · Fold '+r.fold+' · '+s.total+' lát cắt.':'Ảnh mẫu #'+ids[s.sample]+' · Phân loại 4 mức độ.'}</div>
+  <div>Phân tích ảnh cộng hưởng từ (MRI) não bằng <strong>{model}</strong>. {r?.key==='stage4'?r.source+' · '+r.version+' · 1 lát cắt.':r?'OASIS-1 · Fold '+r.fold+' · '+s.total+' lát cắt.':'Ảnh mẫu #'+ids[s.sample]+' · Phân loại 4 mức độ.'}</div>
+  {r?.input&&<div>Nguồn ảnh · {sourceLabel(r)}</div>}
   {r?.screening&&<div>Đã qua bộ lọc đầu vào · {r.screening.count}/{s.total} ảnh · {r.screening.method}</div>}
   <h3>Kết quả phân tích</h3>
-  <div className="mrFinding"><div>{classification} <strong>{resultText(s)}</strong></div>{r&&<span>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</span>}</div>
+  <div className="mrFinding"><div>{classification} <strong>{resultText(s)}</strong></div>{r&&r.key!=='stage4'&&<span>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</span>}</div>
+  {r?.key==='stage4'&&<StageScores r={r}/>}
   {group(selection[0])}
   {selection.length>1&&<small>Phụ lục kèm theo {selection.length-1} lát cắt bổ sung.</small>}
   <h3>Nhận xét của bác sĩ</h3><div className="mrNote">{s.note||'Chưa có nhận xét.'}</div>
@@ -286,10 +312,12 @@ function Report({s,mode,draft}){
   </div>)}
  </article>
 }
+function BackupPage(){return <Operations api={api} backups models={modelNames}/>}
 function Admin(){
  const {d,dialogSet}=ctx(),s=d.settings
  return <><div className="hero welcome"><div className="intro"><div className="eyebrow"><ShieldCheck/> QUẢN TRỊ</div><h2>Hệ thống phân tích MRI</h2><p>Quản lý tài khoản, phân quyền và cấu hình mô hình.</p><div className="flex wrap"><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}><Plus/>Thêm tài khoản</button><a className="sec" href="#models">Quản lý mô hình</a></div></div></div>
- <Cards items={[[Users,'Tài khoản',d.users.length,d.users.filter(u=>u.active).length+' đang bật'],[Database,'Hồ sơ',d.counts.patients,'PostgreSQL'],[ScanLine,'Ca MRI',d.counts.total,d.counts.pending+' ca chưa hoàn tất'],[Layers,'Mô hình MRI',4,'20 bộ trọng số']]}/>
+ <Cards items={[[Users,'Tài khoản',d.users.length,d.users.filter(u=>u.active).length+' đang bật'],[Database,'Hồ sơ',d.counts.patients,'PostgreSQL'],[ScanLine,'Ca MRI',d.counts.total,d.counts.pending+' ca chưa hoàn tất'],[Layers,'Mô hình MRI',5,'4 mô hình OASIS · 1 mô hình bốn mức']]}/>
+ <Operations api={api} models={modelNames}/>
  <div className="dash"><article><div className="head"><h2>Gần đây</h2><a href="#logs" className="link">Xem nhật ký</a></div><LogList list={d.logs.slice(0,6)}/></article>
  <article><h2>Cấu hình hiện tại</h2><div className="result">Mô hình mặc định<strong>{names[s.model]}</strong>Fold {s.fold}</div><p>Admin xem danh sách bệnh nhân · {s.viewpatients?'Bật':'Tắt'}</p><div className="footrow"><a className="link" href="#access">Phân quyền <ArrowRight/></a></div></article></div></>
 }

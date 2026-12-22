@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Literal,Annotated
 from pathlib import Path
 from hashlib import sha256
 from threading import Lock
@@ -17,7 +17,7 @@ from argon2.exceptions import VerificationError
 from pydantic import BaseModel,Field,ConfigDict
 from launch import connection,runtime
 import inference
-import mri_validator
+import mri_validator, medical_files, stage4, snapshots
 # Only the primary admin is renamed on startup. Other accounts keep their names.
 ADMIN_NAME = "Lưu Văn Hùng"
 
@@ -56,13 +56,29 @@ async def lifespan(app):
     yield
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
+# Single localhost ASGI process. Exclude concurrent API calls during restoration.
+inflight=0
+restoring=False
 @app.middleware('http')
 async def local(req:Request,next_call):
     if req.method!='GET' and req.headers.get('x-bv')!='1':
         return Response(status_code=403)
     if int(req.headers.get('content-length') or 0)>100*1024**2:
         return JSONResponse({'detail':'Tổng dung lượng tối đa 100 MB.'},413)
-    r=await next_call(req)
+    global inflight,restoring
+    is_api=req.url.path.startswith('/api/')
+    exclusive=is_api and req.method=='POST' and req.url.path.rstrip('/').endswith('/restore')
+    if restoring or (exclusive and inflight):
+        return JSONResponse({'detail':'Máy chủ đang bận. Thử lại khi không có tác vụ khác.'},409)
+    if is_api:
+        inflight+=1
+        if exclusive: restoring=True
+    try:
+        r=await next_call(req)
+    finally:
+        if is_api:
+            inflight-=1
+            if exclusive: restoring=False
     r.headers['Cache-Control']='no-store'
     r.headers['X-Content-Type-Options']='nosniff'
     r.headers['X-Frame-Options']='SAMEORIGIN'
@@ -183,37 +199,55 @@ def settings(v:Settings,u=Depends(admin)):
     return True
 busy=Lock()
 @app.post('/api/studies')
-def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Form('attn_mil'),fold:int=Form(0),files:list[UploadFile]=File(default=[]),u=Depends(doctor)):
-    reject(model in inference.ARCH and 0<=fold<=4 and net in (0,1),'Chọn lại mô hình.',400)
+def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Form('attn_mil'),fold:int=Form(0),files:list[UploadFile]=File(default=[]),u=Depends(doctor),start:Annotated[int,Form()]=0,count:Annotated[int,Form()]=0):
+    reject((model in inference.ARCH or model=='stage4') and 0<=fold<=4 and net in (0,1),'Chọn lại mô hình.',400)
     reject((0<=sample<8 and not files) or (sample==-1 and 0<len(files)<=128),'Chọn 1–128 ảnh hoặc một mẫu.',400)
     with db() as c:
         reject(c.execute('select id from patients where id=%s',(patient,)).fetchone(),'Không tìm thấy hồ sơ',404)
+    reject(0<=start<=2048 and 0<=count<=128,'Phạm vi lát cắt không hợp lệ.',400)
     raw=[];maps=[];result=None
     if files:
         reject(busy.acquire(False),'Hệ thống đang xử lý một ca khác. Hãy thử lại sau.',409)
+        tick=time.perf_counter()
         try:
-            pixels=0
-            for position,file in enumerate(files,1):
-                try:
-                    with Image.open(file.file,formats=('PNG','JPEG')) as img:
-                        pixels+=img.width*img.height
-                        reject(min(img.size)>=32 and max(img.size)<=2048 and pixels<=24000000,'Ảnh cần mỗi chiều 32–2048 px và tổng tối đa 24 triệu pixel.',400)
-                        raw.append(inference.png(ImageOps.exif_transpose(img).convert('L')))
-                except (OSError,ValueError,Image.DecompressionBombError):
-                    raise HTTPException(400,f'Ảnh số {position} không hợp lệ, chỉ nhận PNG và JPEG.')
             try:
-                screening = mri_validator.validate(raw, [file.filename for file in files])
+                imported=medical_files.read(files,start,count or (1 if model=='stage4' else 0))
+            except medical_files.Invalid as exc:
+                raise HTTPException(422,str(exc)) from exc
+            if imported:
+                raw,source=imported
+            else:
+                pixels=0
+                for position,file in enumerate(files,1):
+                    try:
+                        with Image.open(file.file,formats=('PNG','JPEG')) as img:
+                            pixels+=img.width*img.height
+                            reject(min(img.size)>=32 and max(img.size)<=2048 and pixels<=24000000,'Ảnh cần mỗi chiều 32–2048 px và tổng tối đa 24 triệu pixel.',400)
+                            raw.append(inference.png(ImageOps.exif_transpose(img).convert('L')))
+                    except (OSError,ValueError,Image.DecompressionBombError):
+                        raise HTTPException(400,f'Ảnh số {position} không hợp lệ, chỉ nhận PNG và JPEG.')
+                source=dict(format='PNG/JPEG',count=len(raw))
+            reject(model!='stage4' or len(raw)==1,'Mô hình bốn mức chỉ nhận một lát cắt.',422)
+            try:
+                screening = mri_validator.validate(raw, None if imported else [file.filename for file in files])
             except mri_validator.Rejected as exc:
                 raise HTTPException(422, str(exc)) from exc
             except Exception as exc:
                 logging.exception('MRI input screening failed')
                 raise HTTPException(503, 'Bộ lọc MRI chưa sẵn sàng. Đã dừng phân tích. Kiểm tra trọng số mri_validator.pth và nhật ký máy chủ.') from exc
             try:
-                result,maps=inference.analyze(raw,model,fold)
+                result,maps=stage4.predict(raw) if model=='stage4' else inference.analyze(raw,model,fold)
+                result['input']=source
+                result['elapsed_ms']=round((time.perf_counter()-tick)*1000)
                 result['screening'] = screening
             except Exception:
                 logging.exception('Inference failed')
                 raise HTTPException(503,'Không thể chạy mô hình. Kiểm tra cấu hình, tệp trọng số và nhật ký máy chủ.')
+            observations['accepted']+=1
+            observations['last_ms']=result['elapsed_ms']
+        except HTTPException as exc:
+            observations['rejected' if exc.status_code<500 else 'failed']+=1
+            raise
         finally:busy.release()
     with db() as c:
         s=c.execute('insert into studies(patient,author,sample,net,total,result) values(%s,%s,%s,%s,%s,%s) returning id',(patient,u['id'],sample,net,len(raw) or 1,Jsonb(result) if result else None)).fetchone()['id']
@@ -244,4 +278,94 @@ def review(id:int,v:Review,u=Depends(doctor)):
         reject(r,'Ca không thuộc bạn, đã thay đổi hoặc đã hoàn tất. Hãy tải lại trang.',409)
         log(c,u,'Hoàn tất phiếu' if v.finish else 'Lưu nháp','MRI-'+str(id))
     return True
+ops_lock=Lock()
+started=time.monotonic()
+observations={'accepted':0,'rejected':0,'failed':0,'last_ms':None}
+
+
+@app.get('/api/monitor')
+def monitor(u=Depends(admin)):
+    import psutil,shutil
+    with db() as c:
+        info=c.execute("""SELECT pg_database_size(current_database()) AS bytes,
+            (SELECT count(*) FROM sessions WHERE expires>now()) AS sessions,
+            (SELECT count(*) FROM images) AS images""").fetchone()
+        daily=c.execute("""SELECT day::date AS day,count(s.id) AS total,
+            count(s.id) FILTER(WHERE s.stage=2) AS done
+            FROM generate_series(current_date-6,current_date,'1 day'::interval) day
+            LEFT JOIN studies s ON s.created::date=day::date GROUP BY day ORDER BY day""").fetchall()
+        counts=c.execute("""SELECT coalesce(result->>'key','sample') AS model,count(*) AS total,
+             count(*) FILTER(WHERE stage=2) AS done FROM studies GROUP BY 1 ORDER BY 2 DESC""").fetchall()
+    try:
+        metrics=dict(stage4.load()[2])
+        report=stage4.WEIGHTS.with_name('screened.json')
+        if report.exists() and report.stat().st_mtime>=stage4.WEIGHTS.stat().st_mtime:
+            import json
+            metrics['screened']=json.loads(report.read_text(encoding='utf8'))
+    except Exception:
+        metrics=None
+    return dict(cpu=psutil.cpu_percent(interval=.1),ram=psutil.virtual_memory().percent,
+        free=shutil.disk_usage(runtime).free,uptime=int(time.monotonic()-started),
+        busy=busy.locked(),db=info,daily=daily,counts=counts,screening=dict(observations),
+        backups=snapshots.inventory(),four=metrics,
+        validator=mri_validator.WEIGHTS.is_file(),weights=(inference.ROOT/'result2.zip').is_file())
+
+
+class Restore(BaseModel):
+    password:str=Field(min_length=1,max_length=128)
+    confirm:str
+
+
+@app.post('/api/backups')
+def backup(u=Depends(admin)):
+    reject(ops_lock.acquire(False),'Đang thực hiện một tác vụ sao lưu.',409)
+    try:
+        with db() as c:
+            c.execute('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
+            name=snapshots.save(c)
+            log(c,u,'Sao lưu dữ liệu',name)
+        return {'id':name}
+    finally:
+        ops_lock.release()
+
+
+@app.post('/api/backups/{name}/verify')
+def verify_backup(name:str,u=Depends(admin)):
+    try:
+        with db() as c:
+            counts=snapshots.load(c,name,temporary=True)
+            c.rollback()
+            log(c,u,'Kiểm tra bản sao',name)
+        return counts
+    except Exception as exc:
+        raise HTTPException(422,'Không đọc được bản sao hoặc kiểm tra toàn vẹn thất bại.') from exc
+
+
+@app.post('/api/backups/{name}/restore')
+def restore(name:str,v:Restore,response:Response,u=Depends(admin)):
+    reject(v.confirm==name,'Nhập lại chính xác mã sao lưu.',400)
+    reject(ops_lock.acquire(False),'Đang sao lưu hoặc khôi phục.',409)
+    try:
+        with db() as c:
+            account=c.execute("SELECT password FROM users WHERE id=%s AND active AND role='admin'",(u['id'],)).fetchone()
+            try:
+                valid=account and ph.verify(account['password'],v.password)
+            except VerificationError:
+                valid=False
+            reject(valid,'Mật khẩu Admin không đúng.',403)
+            c.execute("SET LOCAL lock_timeout='5s'")
+            c.execute("LOCK TABLE users,settings,patients,studies,images,events,sessions IN ACCESS EXCLUSIVE MODE")
+            previous=snapshots.save(c)
+            counts=snapshots.load(c,name,temporary=False)
+            sync_admin_name(c)
+            log(c,u,'Khôi phục dữ liệu',name+' · Bản trước khôi phục '+previous)
+        response.delete_cookie('sid')
+        return dict(previous=previous,counts=counts)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(409,'Khôi phục thất bại. Giao dịch đã được hoàn tác.') from exc
+    finally:
+        ops_lock.release()
+
 app.mount('/',StaticFiles(directory='dist',html=True),name='ui')

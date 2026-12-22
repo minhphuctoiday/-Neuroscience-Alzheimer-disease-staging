@@ -51,3 +51,7 @@ typing_extensions==4.16.0
 tzdata==2026.6
 uvicorn==0.54.0
 xgboost==2.1.4
+pydicom==3.0.1
+nibabel==5.3.2
+psutil==7.0.0
+pyarrow==19.0.1
