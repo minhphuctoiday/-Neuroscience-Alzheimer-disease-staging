@@ -1,3 +1,4 @@
+import {QRCodeSVG} from 'qrcode.react'
 import React,{useState as use,useEffect,createContext,useContext} from 'react'
 import {createRoot} from 'react-dom/client'
 import {LayoutGrid,Users,ScanLine,History,FileText,Database,Brain,ChartColumn,Layers,ShieldCheck,LogOut,Activity,Menu,Plus,Maximize,Clock,Check,ArrowLeft,FileDown,UploadCloud,ArrowRight,CalendarDays,Lock,BookOpen,ChevronRight} from 'lucide-react'
@@ -18,7 +19,7 @@ const sign=(p)=>p.name.split(/\s+/).slice(-2).map(x=>x[0]).join('').toUpperCase(
 const C=createContext<any>(null),ctx=()=>useContext(C)
 function Tag({s}){return <span className={'tag '+['amber','blue','green'][s]}>{['Chờ đọc','Bản nháp','Hoàn tất'][s]}</span>}
 function Who({p}){return <span className="who"><span className={'av a'+p.id%5}>{sign(p)}</span><span><b>{p.name}</b><small>BN-{p.id}</small></span></span>}
-const Logo=()=> <img className="hospitalLogo" src="/logo.png" alt="Bệnh viện Đại học Quốc gia"/>
+const Logo=()=> <img className="hospitalLogo" src="/logo.png?v=uppercase" alt="BỆNH VIỆN ĐẠI HỌC QUỐC GIA"/>
 const Back=({to})=><a className="link" href={'#'+to}><ArrowLeft/>{titles[to]}</a>
 const Note=({children})=><div className="hint">{children}</div>
 const Table=({cols,rows})=><div className="scroll"><table><thead><tr>{cols.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>{!rows.length&&<p className="p-5 text-center">Chưa có dữ liệu phù hợp.</p>}</div>
@@ -57,7 +58,7 @@ function App(){
  <><div className="shade" onClick={()=>show(false)}/><aside id="side"><Logo/><nav><label>{admin?'Quản trị':'Không gian bác sĩ'}</label>{navItems(main)}<label>Nghiên cứu</label>{navItems(more)}</nav><div className="spacer"/>
  <button className="nav" onClick={()=>{show(false);dialogSet(<Help/>)}}><BookOpen/>Hướng dẫn</button><div className="identity flex"><span className="av">{sign(u)}</span><div><b>{u.name}</b><br/><small>{roleTitle(u)}</small></div><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></div></aside>
  <main><header><button id="menu" aria-label="Menu" className="icon" onClick={()=>show(true)}><Menu/></button><h1>{titles[active]}</h1><span className="tag green hideSmall">Localhost</span><button className="icon hideSmall" title="Toàn màn hình" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Maximize/></button><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></header>
- <div id="view"><div className="stack"><Page key={hash}/></div><div className="bottom">Bệnh viện Đại học Quốc gia · Bản nghiên cứu trên localhost · Không sử dụng để chẩn đoán</div></div></main></>}
+ <div id="view"><div className="stack"><Page key={hash}/></div><div className="bottom">BỆNH VIỆN ĐẠI HỌC QUỐC GIA · Bản nghiên cứu trên localhost · Không sử dụng để chẩn đoán</div></div></main></>}
  {dialog&&d&&<div className="veil"><article className="pop"><button type="button" className="exit" aria-label="Đóng" onClick={()=>dialogSet(null)}>×</button>{dialog}</article></div>}
  {busy&&<div className="veil"><article>Đang xử lý…</article></div>}{error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
 }
@@ -132,11 +133,38 @@ function Reader(){
 function Sheet(){
  const {d,id}=ctx(),s=d.studies.find(s=>s.id===id)
  if(s?.stage!==2)return <Back to="reports"/>
- const p=s.snapshot,r=s.result
+ const p=s.snapshot,r=s.result,model=r?names[r.key]:nets[s.net]
+ const classification=r?'Phân nhóm AI':'Mức độ AI dự đoán (ảnh mẫu)'
+ const summary=[
+  'MRI não • Chỉ dùng cho nghiên cứu',
+  'Mã hồ sơ bệnh nhân: BN-'+s.patient,
+  'Mã phiếu: MRI-'+id,
+  'Hoàn tất: '+when(s.updated),
+  classification+': '+resultText(s),
+  'Mô hình: '+model,
+  'Không thay thế chẩn đoán của bác sĩ.'
+ ].join('\n')
+ const captions=r?.key==='xgb'?['Ảnh MRI gốc']:['Ảnh MRI gốc','Grad-CAM','Grad-CAM++']
  return <><div className="head actions"><Back to="reports"/><a href={'#reader/'+id} className="sec">Xem ảnh</a><button className="btn" onClick={()=>window.print()}><FileDown/>In / Lưu PDF</button></div>
- <article className="paper"><Logo/><h2>Phiếu kết quả nghiên cứu · MRI-{id}</h2><p>{when(s.updated)} · Bác sĩ {p.reviewer}</p><hr/><h3>BN-{s.patient} · {p.name} · {p.year} · {p.sex}</h3>
- <p>{r?names[r.key]+' · OASIS-1, fold '+r.fold+' · '+s.total+' lát cắt':nets[s.net]+' · Ảnh mẫu 4 mức #'+ids[s.sample]}</p><h2>{resultText(s)}</h2>
- {r&&<p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p>}<ViewImg s={s}/><small>Ảnh đầu tiên {r?.key!=='xgb'?'và Grad-CAM':''}</small><hr/><h3>Nhận xét</h3><p className="textnote">{s.note}</p><hr/><small>Chỉ dùng cho nghiên cứu. Không phải kết luận chẩn đoán.</small></article></>
+ <article className="mriReport">
+  <div className="mrTop"><Logo/><div>Mã phiếu <strong>MRI-{id}</strong><br/>Hoàn tất lúc {when(s.updated)}</div></div>
+  <h2>Phiếu kết quả phân tích MRI não</h2>
+  <div className="mrDetails">
+   <dl>{[
+    ['Họ và tên bệnh nhân',p.name],['Mã hồ sơ bệnh nhân','BN-'+s.patient],
+    ['Giới tính',p.sex],['Năm sinh',p.year],
+    ['Bác sĩ đọc kết quả',p.reviewer],['Thời gian tiếp nhận',when(s.created)]
+   ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'Chưa ghi nhận'}</dd></div>)}</dl>
+   <figure className="mrQR"><QRCodeSVG value={summary} level="M" marginSize={4} size={184} title="Quét để đọc kết quả tóm tắt"/><figcaption>Quét QR xem tóm tắt</figcaption></figure>
+  </div>
+  <h3>Kỹ thuật phân tích</h3>
+  <div>Phân tích ảnh cộng hưởng từ (MRI) não bằng <strong>{model}</strong>. {r?'OASIS-1 · Fold '+r.fold+' · '+s.total+' lát cắt.':'Ảnh mẫu #'+ids[s.sample]+' · Phân loại 4 mức độ.'}</div>
+  <h3>Kết quả phân tích</h3>
+  <div className="mrFinding"><div>{classification} <strong>{resultText(s)}</strong></div>{r&&<span>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</span>}</div>
+  <div className="mrImages">{captions.map((title,col)=><figure key={title}><Photo s={s} col={col}/><figcaption>{title}{r&&s.total>1?' · Lát 1':''}</figcaption></figure>)}</div>
+  <h3>Nhận xét của bác sĩ</h3><div className="mrNote">{s.note}</div>
+  <div className="mrEnd"><div>Phiếu dùng cho nghiên cứu. Kết quả AI không thay thế chẩn đoán của bác sĩ.</div><div>Bác sĩ đọc kết quả<strong>{p.reviewer}</strong></div></div>
+ </article></>
 }
 function Admin(){
  const {d,dialogSet}=ctx(),s=d.settings

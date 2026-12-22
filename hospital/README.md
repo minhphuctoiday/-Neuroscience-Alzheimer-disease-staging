@@ -1,4 +1,4 @@
-# Bệnh viện Đại học Quốc gia · Ứng dụng nghiên cứu MRI
+# BỆNH VIỆN ĐẠI HỌC QUỐC GIA · Ứng dụng nghiên cứu MRI
 
 Bài tập lớn trên localhost, sử dụng tên và logo minh họa do nhóm lựa chọn. Không phải phần mềm bệnh viện chính thức, không dùng để chẩn đoán hay điều trị. Chỉ dùng hồ sơ giả lập và dữ liệu đã loại bỏ thông tin nhận dạng.
 

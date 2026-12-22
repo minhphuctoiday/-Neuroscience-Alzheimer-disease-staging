@@ -16,3 +16,46 @@ input.search[type=search]{max-width:310px;padding:10px}.check{display:flex;align
 .hero .intro{position:relative;z-index:2}.miniFilm .scan{max-height:160px}.hero:after{pointer-events:none}
 @media(max-width:680px){.hero:after{opacity:.23}.hero h2{font-size:21px}.head{flex-wrap:wrap}.dash .scroll small{max-width:82px;white-space:normal}}
 @media print{#side,#menu,.actions,.bottom,header{display:none!important}main{margin:0!important}}
+
+.mriReport{width:100%;max-width:890px;margin:auto;padding:32px 44px;background:white;border:1px solid #d9e4ea;border-radius:14px;color:#153449;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.mrTop,.mrEnd,.mrFinding{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.mrTop,.mrEnd{font-size:13px;color:#476174}
+.mrTop{border-bottom:2px solid #167975;padding-bottom:14px}
+.mrTop .hospitalLogo{width:215px;max-width:49%;height:auto}
+.mrTop>div,.mrEnd>div:last-child{text-align:right}
+.mrTop strong,.mrEnd strong{font-size:16px;color:#163c53}
+.mriReport h2{font-size:22px;line-height:1.3;font-weight:750;text-transform:uppercase;text-align:center;margin:20px 0 14px}
+.mrDetails{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center}
+.mrDetails dl{display:grid;grid-template-columns:1fr 1fr;gap:16px 12px}
+.mrDetails dt,.mriReport figcaption{font-size:13px;color:#476174}
+.mrDetails dd{font-weight:650;font-size:16px;margin:2px 0 0}
+.mriReport figure{margin:0;text-align:center}
+.mrQR svg{width:184px;height:184px;display:block;margin:auto}
+.mriReport h3{font-size:15px;font-weight:750;color:#086963;border-bottom:1px solid #c8dedf;padding-bottom:5px;margin:17px 0 8px;break-after:avoid}
+.mrFinding{flex-wrap:wrap;gap:5px 12px}
+.mrFinding strong{display:block;font-size:17px}
+.mrImages{display:flex;justify-content:center;gap:12px;margin-top:12px;break-inside:avoid}
+.mrImages figure{flex:1;min-width:0;max-width:260px}
+.mrImages img,.mrImages svg.scan{display:block;width:100%;height:166px;max-height:none;object-fit:contain;background:black;border-radius:5px;margin-bottom:5px}
+.mrNote{white-space:pre-wrap;orphans:2;widows:2}
+.mrEnd{margin-top:24px;padding-top:14px;border-top:1px solid #ccdce3;break-inside:avoid}
+.mrEnd>div:first-child{max-width:55%}
+.mrEnd strong{display:block}
+@media screen and (max-width:800px){
+ .mriReport{padding:16px}
+ .mrDetails{grid-template-columns:1fr}
+ .mriReport h2{font-size:18px}
+ .mrDetails dd,.mrEnd strong{font-size:14px}
+ .mrImages{gap:5px}
+ .mrImages img,.mrImages svg.scan{height:auto;aspect-ratio:1}
+ .mrImages figcaption,.mrTop,.mrEnd{font-size:11px}
+}
+@media print{
+ @page{size:A4;margin:13mm}
+ #view:has(.mriReport),#view:has(.mriReport) .stack{display:block;padding:0;margin:0}
+ article.mriReport{padding:0;border:0;break-inside:auto;font-size:10pt}
+ .mrImages img,.mrImages svg.scan{height:39mm}
+ .mrQR svg{width:45mm;height:45mm}
+ .mrDetails dd{font-size:11pt}
+ .mrTop,.mrDetails,.mrFinding{break-inside:avoid}
+}
