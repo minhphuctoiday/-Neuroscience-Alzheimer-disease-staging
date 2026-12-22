@@ -15,7 +15,7 @@ Không gửi thư mục private cho người khác. Thư mục này có mật kh
 ## Demo
 
 - Bác sĩ vào Bệnh nhân để tạo hồ sơ giả lập, chọn Phân tích MRI. Các ảnh đã có trong thư viện là ví dụ phân loại 4 mức theo ảnh với kết quả và bản đồ nhiệt lưu sẵn, lấy từ XAI_results/comparison_grid.png. Chọn ảnh #383 để đối chiếu hai dự đoán sai.
-- Muốn chạy thực tế, chọn 1–128 ảnh JPEG/PNG dạng lát cắt ngang đã chuẩn bị tương tự OASIS-1, cùng bệnh nhân và cùng lần chụp. Mỗi chiều 32–2048 px, tổng tối đa 24 triệu pixel và dưới 99 MB. Chưa hỗ trợ DICOM hoặc NIfTI, chưa tự xác nhận ảnh MRI. Ảnh được chuyển thang xám trước khi lưu. Ảnh không đúng miền dữ liệu vẫn có thể sinh điểm vô nghĩa.
+- Muốn chạy thực tế, chọn 1–128 ảnh JPEG/PNG dạng lát cắt ngang đã chuẩn bị tương tự OASIS-1, cùng bệnh nhân và cùng lần chụp. Mỗi chiều 32–2048 px, tổng tối đa 24 triệu pixel và dưới 99 MB. Chưa hỗ trợ DICOM hoặc NIfTI, có bộ lọc MRI não thử nghiệm cho ảnh tải lên. Ảnh được chuyển thang xám trước khi lưu. Ảnh không đúng miền dữ liệu vẫn có thể sinh điểm vô nghĩa.
 - Chọn mô hình và fold. Mỗi lượt chạy dùng đúng một checkpoint và ngưỡng xác thực của fold đó trong result2.zip. Toàn bộ ảnh gửi lên được coi là một túi lát cắt. Đầu ra là hai nhóm NonDemented / Demented, không phân giai đoạn trên ảnh mới. Điểm không phải xác suất lâm sàng. Không suy diễn tình trạng Alzheimer từ kết quả này.
 - Với Attention MIL, Mean MIL và AttentionMS-Net, chuyển giữa hai bản đồ Grad-CAM và Grad-CAM++ của lớp dự đoán tại layer4. Chuẩn hóa theo từng bản đồ để xem, không so sánh cường độ màu giữa các lát. Bản đồ nhiệt không xác định tổn thương. Nhánh XGBoost dùng trích xuất đặc trưng ResNet50 ImageNet V2 và không sinh Grad-CAM.
 - Lưu nháp trước khi rời trang. Khi hoàn tất, phiếu được khóa. In qua trình duyệt và chọn Save as PDF. Mục nghiên cứu có 4 ca minh họa nhị phân, các bảng 5-fold, holdout, số liệu 4 mức, lịch sử huấn luyện và tải CSV. Các báo cáo nghiên cứu tĩnh độc lập với dữ liệu mới của bác sĩ.
@@ -45,3 +45,32 @@ Lần đầu dùng XGBoost trên máy mới, torchvision cần tải trọng s�
 - Admin mở Tài khoản và chọn Chỉnh sửa để đổi tên bác sĩ. Bác sĩ không có quyền tự sửa. Sau khi đổi, bác sĩ đăng nhập lại.
 - Để đổi tên Admin chính (ID 1), sửa giá trị `ADMIN_NAME` trong `hospital/api.py`, lưu UTF-8 rồi chạy `Stop.bat` và `Start.bat`. Khi khởi động, máy chủ chỉ đồng bộ tên nếu tài khoản ID 1 vẫn là Admin. Tên các tài khoản khác được giữ nguyên. Giá trị này sẽ công khai nếu bạn đẩy mã lên GitHub.
 - Đổi tên không sửa email, mật khẩu hay phiếu đã hoàn tất. Tệp private/tai-khoan.txt chỉ lưu thông tin khởi tạo và không phải cấu hình đăng nhập.
+
+## Sàng lọc MRI não trước khi phân tích
+
+Mỗi ảnh tải lên phải qua bộ lọc trong `mri_validator.py`. OpenCV kiểm tra độ lệch chuẩn mức xám (tối thiểu 5) và dải mức xám (tối thiểu 20). Ảnh được đệm vuông, đổi về 224×224, lặp kênh xám và chuẩn hóa ImageNet. MobileNetV3-Small đóng băng trích xuất 576 đặc trưng, chuẩn hóa L2 rồi phân loại bằng hồi quy logistic. Điểm quyết định là giá trị của hàm tuyến tính, không phải xác suất bệnh. Ngưỡng được chọn trên tập validation để tối đa hóa trung bình độ nhạy và độ đặc hiệu.
+
+API dừng cả ca nếu có một ảnh không đạt (422) hoặc bộ lọc không hoạt động (503). Không lưu ca bị từ chối. Ca đạt có trường `result.screening` lưu phương pháp, phiên bản, số ảnh, điểm thấp nhất và ngưỡng. Các mẫu 4 mức dùng kết quả tính sẵn, không qua bước này. Không tự xác minh được danh tính bệnh nhân, chuỗi xung, cùng lần chụp, chất lượng lâm sàng hay sự phù hợp với OASIS. Bác sĩ vẫn cần kiểm tra đầu vào.
+
+### Tái tạo trên máy mới
+
+Đặt 3 thư mục OAS1_0003, OAS1_0028, OAS1_0034 trong `demo_mri` ở gốc repo. Nếu đã có `hospital/local-artifacts/mri_validator.pth` thì app dùng trực tiếp, không cần tải lại hay huấn luyện. Trọng số, ảnh và báo cáo cục bộ không nằm trong Git. Khi cần tái tạo, từ thư mục hospital chạy PowerShell với môi trường đã cài requirements.
+
+```powershell
+.\.venv\Scripts\python.exe ..\pipeline\fetch_validator_data.py
+.\.venv\Scripts\python.exe ..\pipeline\train_validator.py
+.\.venv\Scripts\python.exe test_mri_validator.py
+```
+
+Khởi động lại API sau khi thay trọng số. Bài kiểm thử tích hợp cần cả dữ liệu trên, result2.zip và cấu hình pipeline. Script đầu tải khoảng 200 MB, yêu cầu máy chủ hỗ trợ HTTP Range và phiên bản ZIP đúng kích thước. Nguồn là [Medical Modality Dataset của PrateekShetty2552](https://huggingface.co/datasets/PrateekShetty2552/Medical-Modality-Dataset) và [Imagenette 160 px](https://github.com/fastai/imagenette). Script huấn luyện dùng [MobileNetV3-Small của torchvision](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.mobilenet_v3_small.html) với trọng số ImageNet. Xem điều kiện sử dụng của từng nguồn trước khi phân phối lại.
+
+### Kết quả thử nghiệm cục bộ v1
+
+Loại 16 ảnh trùng chính xác. Huấn luyện 1.310 ảnh, chọn ngưỡng 0,15583 trên 478 ảnh validation, kiểm thử trên 478 ảnh riêng. Ba ca OASIS được chia theo người, lần lượt 0003, 0028, 0034. Dữ liệu công khai còn lại chia theo ảnh trong từng nhóm do thiếu mã người bệnh. Có thể còn ảnh tương tự hoặc cùng bệnh nhân giữa các tập. Đặc trưng nguồn dữ liệu cũng có thể ảnh hưởng kết quả.
+
+| Nhãn thật trên tập kiểm thử | Cho qua | Từ chối |
+| --- | ---: | ---: |
+| MRI não | 237 | 1 |
+| Nhóm khác | 1 | 239 |
+
+Một CT đầu lọt qua. Đây là kết quả phân loại từng ảnh trong tập thử nghiệm của bộ lọc, không dùng làm ước tính độ chính xác chẩn đoán hay hiệu quả trên cả ca. Chi tiết trong `local-artifacts/mri_validator.json`.

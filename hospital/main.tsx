@@ -35,12 +35,12 @@ async function api(path,body?:any){
  return res.json()
 }
 function App(){
- const [d,set]=use<any>(),[hash,route]=use(location.hash),[error,err]=use(''),[busy,wait]=use(false),[menu,show]=use(false),[dialog,dialogSet]=use<any>(null)
+ const [d,set]=use<any>(),[hash,route]=use(location.hash),[error,err]=use(''),[busy,wait]=use<false|'screening'|'working'>(false),[menu,show]=use(false),[dialog,dialogSet]=use<any>(null)
  useEffect(()=>{api('state').then(set).catch(e=>{set(null);if(e.message!=='Vui lòng đăng nhập.')err(e.message)})
  const nav=()=>{route(location.hash);show(false);err('');dialogSet(null);scrollTo(0,0)}
  window.addEventListener('hashchange',nav);return()=>window.removeEventListener('hashchange',nav)},[])
  async function send(path,body,after?:any){
- if(busy)return;wait(true);err('')
+ if(busy)return;wait(path==='studies' && body instanceof FormData && body.has('files') ? 'screening' : 'working');err('')
  try{const x=await api(path,body)
  if(path==='logout'){set(null);location.hash='';return}
  set(await api('state'));dialogSet(null);if(after)after(x)
@@ -54,13 +54,13 @@ function App(){
  const Page=page,u=d?.user
  return <C.Provider value={{d,active,id:Number(num),send,dialogSet,err,busy,admin}}>
  {d===undefined?<div className="p-10">Đang kết nối…</div>:!d?<main><article className="auth"><Logo/><div><h2>Đăng nhập hệ thống MRI</h2><p>Chẩn đoán hình ảnh · Môi trường nghiên cứu</p></div>
- <form onSubmit={e=>{e.preventDefault();send('login',Object.fromEntries(new FormData(e.currentTarget)),()=>location.hash='')}}><label>Email<input name="email" type="email" required autoComplete="username" placeholder="Email tài khoản"/></label><label>Mật khẩu<input name="password" type="password" required autoComplete="current-password"/></label><button className="btn" disabled={busy}><Lock/>Đăng nhập</button></form><small>Chỉ sử dụng dữ liệu đã loại bỏ thông tin nhận dạng.</small></article></main>:
+ <form onSubmit={e=>{e.preventDefault();send('login',Object.fromEntries(new FormData(e.currentTarget)),()=>location.hash='')}}><label>Email<input name="email" type="email" required autoComplete="username" placeholder="Email tài khoản"/></label><label>Mật khẩu<input name="password" type="password" required autoComplete="current-password"/></label><button className="btn" disabled={!!busy}><Lock/>Đăng nhập</button></form><small>Chỉ sử dụng dữ liệu đã loại bỏ thông tin nhận dạng.</small></article></main>:
  <><div className="shade" onClick={()=>show(false)}/><aside id="side"><Logo/><nav><label>{admin?'Quản trị':'Không gian bác sĩ'}</label>{navItems(main)}<label>Nghiên cứu</label>{navItems(more)}</nav><div className="spacer"/>
  <button className="nav" onClick={()=>{show(false);dialogSet(<Help/>)}}><BookOpen/>Hướng dẫn</button><div className="identity flex"><span className="av">{sign(u)}</span><div><b>{u.name}</b><br/><small>{roleTitle(u)}</small></div><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></div></aside>
  <main><header><button id="menu" aria-label="Menu" className="icon" onClick={()=>show(true)}><Menu/></button><h1>{titles[active]}</h1><span className="tag green hideSmall">Localhost</span><button className="icon hideSmall" title="Toàn màn hình" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Maximize/></button><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></header>
  <div id="view"><div className="stack"><Page key={hash}/></div><div className="bottom">BỆNH VIỆN ĐẠI HỌC QUỐC GIA · Bản nghiên cứu trên localhost · Không sử dụng để chẩn đoán</div></div></main></>}
  {dialog&&d&&<div className="veil"><article className="pop"><button type="button" className="exit" aria-label="Đóng" onClick={()=>dialogSet(null)}>×</button>{dialog}</article></div>}
- {busy&&<div className="veil"><article>Đang xử lý…</article></div>}{error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
+ {busy&&<div className="veil"><article role="status">{busy==='screening'?'Đang kiểm tra từng ảnh và phân tích nếu cả bộ đạt yêu cầu…':'Đang xử lý…'}</article></div>}{error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
 }
 function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. Mô hình dự đoán hai nhóm theo ngưỡng của fold đã chọn.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Ghi chú và lưu nháp trước khi đổi màn hình. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
 function Cards({items}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}><div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}
@@ -99,16 +99,16 @@ function ModelsInput({m,M,f,F}){return <div className="flex wrap"><select aria-l
 function Create(){
  const {d,id,send,err}=ctx(),[pid,P]=use(id||d.patients[0]?.id),[files,set]=use<File[]>([]),[sample,S]=use(2),[net,N]=use(0),[m,M]=use(d.settings.model),[f,F]=use(d.settings.fold),[src,preview]=use('')
  useEffect(()=>{if(files.length){const url=URL.createObjectURL(files[0]);preview(url);return()=>URL.revokeObjectURL(url)}},[files])
- function choose(list){const a=Array.from<File>(list);if(!a.length)return;if(a.length>128||a.reduce((n,x)=>n+x.size,0)>99*1024**2||a.some(x=>!['image/jpeg','image/png'].includes(x.type)))return err('Chọn tối đa 128 tệp JPG hoặc PNG, tổng dưới 99 MB.');set(a)}
+ function choose(list){const a=Array.from<File>(list);if(!a.length)return;if(a.length>128||a.reduce((n,x)=>n+x.size,0)>99*1024**2||a.some(x=>!['image/jpeg','image/png'].includes(x.type)))return err('Chọn tối đa 128 tệp JPG hoặc PNG, tổng dưới 99 MB.');err('');set(a)}
  function submit(){const form=new FormData();form.set('patient',pid);form.set('net',String(net));form.set('model',m);form.set('fold',String(f));form.set('sample',files.length?'-1':String(sample));files.forEach(x=>form.append('files',x));send('studies',form,n=>location.hash='reader/'+n)}
  return <><article><div className="flex wrap"><h2>1. Chọn hồ sơ</h2><select aria-label="Bệnh nhân" value={pid} onChange={e=>P(+e.target.value)}>{d.patients.map(p=><option key={p.id} value={p.id}>BN-{p.id} · {p.name}</option>)}</select><a className="link" href="#patients">Quản lý hồ sơ</a></div></article>
  <div className="two"><article><h2>2. Chuẩn bị ảnh MRI</h2><p className="my-3">Chọn các lát cắt cùng một lần chụp đã loại bỏ thông tin nhận dạng. Ảnh và kết quả được lưu trong PostgreSQL trên máy.</p>
  <label className="upload cursor-pointer" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files)}}><UploadCloud/><b>Chọn hoặc thả ảnh MRI vào đây</b><small>PNG, JPG · 1–128 lát cắt · tổng dưới 99 MB</small><input type="file" hidden multiple accept="image/png,image/jpeg" onChange={e=>{choose(e.target.files);e.target.value=''}}/></label>
- <h3 className="section">Hoặc mở ca mẫu 4 mức</h3><div className="thumbs set">{ids.map((n,i)=><button className={!files.length&&sample===i?'pick':''} key={i} onClick={()=>{S(i);set([])}}><Photo s={{sample:i}}/>#{n}</button>)}</div></article>
+ <h3 className="section">Hoặc mở ca mẫu 4 mức</h3><div className="thumbs set">{ids.map((n,i)=><button className={!files.length&&sample===i?'pick':''} key={i} onClick={()=>{S(i);set([]);err('')}}><Photo s={{sample:i}}/>#{n}</button>)}</div></article>
  <article><h2>3. Kiểm tra đầu vào</h2><div className="casepic my-4">{files.length?<img src={src} alt="Ảnh đầu tiên"/>:<Photo s={{sample}}/>}</div>
  {files.length?<><ModelsInput {...{m,M,f,F}}/><p className="my-3">{files.length} lát cắt · OASIS-1, hai nhóm. {m==='xgb'?'XGBoost không có Grad-CAM.':'Tạo Grad-CAM và Grad-CAM++ trên CPU.'}</p></>:<><select value={net} onChange={e=>N(+e.target.value)}>{nets.map((n,i)=><option key={n} value={i}>{n}</option>)}</select><p className="my-3">Ảnh mẫu #{ids[sample]} · Kết quả có sẵn từ thí nghiệm ngoài OASIS-1. Chỉ ghép với hồ sơ giả lập.</p></>}
- <button className="btn wide" onClick={submit}><ScanLine/>{files.length?'Chạy phân tích AI':'Mở phòng đọc mẫu'}</button></article></div>
- <Note>App chưa kiểm tra ảnh đầu vào có phải MRI não hay không. Một lát cắt đơn lẻ không tương đương một ca đầy đủ trong nghiên cứu.</Note></>
+ <button className="btn wide" onClick={submit}><ScanLine/>{files.length?'Kiểm tra ảnh và phân tích AI':'Mở phòng đọc mẫu'}</button></article></div>
+ <Note>OpenCV kiểm tra độ tương phản. MobileNetV3-Small sàng lọc từng ảnh tải lên. Nếu một ảnh không đạt, toàn bộ ca sẽ dừng trước khi phân tích và lưu. Bộ lọc thử nghiệm có thể nhận nhầm. Một lát cắt đơn lẻ không tương đương một ca đầy đủ trong nghiên cứu.</Note></>
 }
 const resultText=s=>s.result?(s.result.positive?'Nhóm có sa sút trí tuệ':'Nhóm không sa sút trí tuệ'):levels[pred[s.net][s.sample]]
 function Reader(){
@@ -126,6 +126,7 @@ function Reader(){
  <small>{cam?'Màu nóng ước lượng vùng ảnh hưởng đến mô hình, không định vị tổn thương.':'Không có Grad-CAM cho mô hình XGBoost.'}</small></article>
  <article className="findings"><div className="head"><h2>Kết quả AI</h2>{!r&&<select value={net} disabled={done} onChange={e=>N(+e.target.value)}>{nets.map((n,i)=><option key={i} value={i}>{n}</option>)}</select>}</div>
  <small>{r?names[r.key]+' · OASIS-1 · Fold '+r.fold:'Ảnh mẫu 4 mức ngoài OASIS-1'}</small><h2 className="reading">{resultText(s)}</h2>
+ {r&&<p className="my-3">{r.screening ? 'Đã qua bộ lọc đầu vào · '+r.screening.count+'/'+s.total+' ảnh · '+r.screening.method : 'Ca cũ chưa có thông tin sàng lọc ảnh.'}</p>}
  {r?<><p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p><p className="my-3">Kết quả nhị phân cho cả bộ ảnh, không xác định giai đoạn Alzheimer.</p></>:<><div className="levels">{levels.map((l,i)=><span key={i} className={l===resultText(s)?'lit':''}>{l}</span>)}</div><p>Nhãn gốc · {levels[Math.floor(s.sample/2)]}</p><p>{nets[1-net]} · {levels[pred[1-net][s.sample]]}</p></>}
  <label className="noteLabel">Nhận xét của bác sĩ<textarea value={note} readOnly={done} maxLength={4000} placeholder="Ghi nhận xét và lưu trước khi rời trang…" onChange={e=>T(e.target.value)}/></label>
  {!done&&<div className="flex wrap"><button className="sec" onClick={()=>save(false)}>Lưu nháp</button><button className="btn" onClick={()=>{if(confirm('Hoàn tất và khóa phiếu kết quả?'))save(true)}}>Hoàn tất</button></div>}</article></div></>
@@ -159,6 +160,7 @@ function Sheet(){
   </div>
   <h3>Kỹ thuật phân tích</h3>
   <div>Phân tích ảnh cộng hưởng từ (MRI) não bằng <strong>{model}</strong>. {r?'OASIS-1 · Fold '+r.fold+' · '+s.total+' lát cắt.':'Ảnh mẫu #'+ids[s.sample]+' · Phân loại 4 mức độ.'}</div>
+  {r?.screening&&<div>Đã qua bộ lọc đầu vào · {r.screening.count}/{s.total} ảnh · {r.screening.method}</div>}
   <h3>Kết quả phân tích</h3>
   <div className="mrFinding"><div>{classification} <strong>{resultText(s)}</strong></div>{r&&<span>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</span>}</div>
   <div className="mrImages">{captions.map((title,col)=><figure key={title}><Photo s={s} col={col}/><figcaption>{title}{r&&s.total>1?' · Lát 1':''}</figcaption></figure>)}</div>

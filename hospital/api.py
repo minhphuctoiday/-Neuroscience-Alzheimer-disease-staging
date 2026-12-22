@@ -17,6 +17,7 @@ from argon2.exceptions import VerificationError
 from pydantic import BaseModel,Field,ConfigDict
 from launch import connection,runtime
 import inference
+import mri_validator
 # Only the primary admin is renamed on startup. Other accounts keep their names.
 ADMIN_NAME = "Lưu Văn Hùng"
 
@@ -196,7 +197,16 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
                         raw.append(inference.png(ImageOps.exif_transpose(img).convert('L')))
                 except (OSError,ValueError,Image.DecompressionBombError):
                     raise HTTPException(400,'Ảnh không hợp lệ, chỉ nhận PNG và JPEG.')
-            try:result,maps=inference.analyze(raw,model,fold)
+            try:
+                screening = mri_validator.validate(raw)
+            except mri_validator.Rejected as exc:
+                raise HTTPException(422, str(exc)) from exc
+            except Exception as exc:
+                logging.exception('MRI input screening failed')
+                raise HTTPException(503, 'Bộ lọc MRI chưa sẵn sàng. Đã dừng phân tích. Kiểm tra trọng số mri_validator.pth và nhật ký máy chủ.') from exc
+            try:
+                result,maps=inference.analyze(raw,model,fold)
+                result['screening'] = screening
             except Exception:
                 logging.exception('Inference failed')
                 raise HTTPException(503,'Không thể chạy mô hình. Kiểm tra cấu hình, tệp trọng số và nhật ký máy chủ.')
