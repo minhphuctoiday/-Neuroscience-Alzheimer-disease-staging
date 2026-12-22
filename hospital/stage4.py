@@ -17,16 +17,17 @@ def load():
     return coef,bias,metrics
 
 
-def predict(raw):
+def predict(raw, *, features=None):
     from PIL import Image
     import numpy as np
     import mri_validator as mv
     if len(raw)!=1:
         raise ValueError('Expected one image')
     coef,bias,metrics = load()
-    with Image.open(io.BytesIO(raw[0])) as im:
-        x=mv.embed(mv.load_validator()[0],[np.asarray(im.convert('L'))])
-    scores=(x@coef.T+bias)[0]
+    if features is None:
+        with Image.open(io.BytesIO(raw[0])) as im:
+            features=mv.embed(mv.load_validator()[0],[np.asarray(im.convert('L'))])
+    scores=(features@coef.T+bias)[0]
     probs=np.exp(scores-scores.max())
     probs/=probs.sum()
     return dict(key='stage4',level=int(scores.argmax()),scores=probs.tolist(),version=metrics['version'],

@@ -72,12 +72,13 @@ def check_series(raw, filenames=None):
 
     if not raw:
         raise Rejected("Chưa có ảnh để kiểm tra.")
-    seen, signatures = {}, []
+    seen, signatures, decoded = {}, [], []
     shape = series = None
     for i, item in enumerate(raw, 1):
         with Image.open(io.BytesIO(item)) as im:
             gray = np.asarray(im.convert('L'))
         quality(gray, i)
+        decoded.append(gray)
         if shape is not None and gray.shape != shape:
             raise Rejected(f"Ảnh số {i} khác kích thước với ảnh đầu. Hãy chọn cùng một chuỗi MRI.")
         shape = gray.shape
@@ -101,7 +102,7 @@ def check_series(raw, filenames=None):
         signatures.append(thumb.ravel()/max(float(np.linalg.norm(thumb)), 1e-6))
 
     if len(raw) < 2:
-        return
+        return decoded
     # Correlation is a similarity heuristic, never proof of patient identity.
     features = np.stack(signatures)
     corr = features @ features.T
@@ -119,25 +120,25 @@ def check_series(raw, filenames=None):
             raise Rejected(f"Ảnh số {first} nằm ngoài nhóm lát cắt đầu tiên. "
                            "Hãy chọn các lát liên tiếp cùng lần chụp, cùng hướng và kích thước.")
         reached = linked
+    return decoded
 
 
-def validate(raw, filenames=None):
-    from PIL import Image
+def validate(raw, filenames=None, *, return_inputs=False):
+    """Decoded slices and the single-slice embedding are scoped to one request."""
     import numpy as np
-    check_series(raw, filenames)
+    decoded = check_series(raw, filenames)
     lowest = float('inf')
-    for start in range(0, len(raw), 16):
-        batch = []
-        for i, item in enumerate(raw[start:start+16], start+1):
-            with Image.open(io.BytesIO(item)) as im:
-                gray = np.asarray(im.convert('L'))
-            batch.append(gray)
-        net, coef, bias, threshold, profile = load_validator()
-        margins = embed(net, batch) @ coef + bias
+    net, coef, bias, threshold, profile = load_validator()
+    for start in range(0, len(decoded), 16):
+        features = embed(net, decoded[start:start+16])
+        margins = features @ coef + bias
         for i, margin in enumerate(margins, start+1):
             if not np.isfinite(margin) or margin < threshold:
                 raise Rejected(f"Ảnh số {i} không đủ tương đồng với MRI não trong dữ liệu huấn luyện. "
                                "Đã dừng cả bộ ảnh. Vui lòng kiểm tra lại lát cắt.")
             lowest = min(lowest, float(margin))
-    return dict(method='MobileNetV3-Small + OpenCV', profile=profile,
+    screening = dict(method='MobileNetV3-Small + OpenCV', profile=profile,
                 series_checks=2, count=len(raw), min_margin=lowest, threshold=threshold)
+    if return_inputs:
+        return screening, decoded, features if len(decoded)==1 else None
+    return screening

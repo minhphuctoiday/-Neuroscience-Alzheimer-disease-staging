@@ -253,14 +253,19 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
                 source=dict(format='PNG/JPEG',count=len(raw))
             reject(model!='stage4' or len(raw)==1,'Mô hình bốn mức chỉ nhận một lát cắt.',422)
             try:
-                screening = mri_validator.validate(raw, None if imported else [file.filename for file in files])
+                screening,gray,features = mri_validator.validate(
+                    raw, None if imported else [file.filename for file in files], return_inputs=True)
             except mri_validator.Rejected as exc:
                 raise HTTPException(422, str(exc)) from exc
             except Exception as exc:
                 logging.exception('MRI input screening failed')
                 raise HTTPException(503, 'Bộ lọc MRI chưa sẵn sàng. Đã dừng phân tích. Kiểm tra trọng số mri_validator.pth và nhật ký máy chủ.') from exc
             try:
-                result,maps=stage4.predict(raw) if model=='stage4' else inference.analyze(raw,model,fold)
+                if model=='stage4':
+                    result,maps=stage4.predict(raw,features=features)
+                else:
+                    result,maps=inference.analyze(raw,model,fold,gray=gray)
+                del gray,features
                 result['input']=source
                 result['elapsed_ms']=round((time.perf_counter()-tick)*1000)
                 result['screening'] = screening

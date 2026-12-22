@@ -10,7 +10,7 @@ os.environ.setdefault('MPLCONFIGDIR',str(Path(__file__).resolve().parent/'privat
 ARCH=['attn_mil','mean_mil','attention_ms','xgb']
 lock=threading.Lock()
 
-@lru_cache(2)
+@lru_cache(1)
 def load(key,fold):
     import torch
     from pipeline.config import load_config
@@ -27,6 +27,7 @@ def load(key,fold):
             import xgboost as xgb
             booster=xgb.Booster()
             booster.load_model(bytearray(z.read(path+'.ubj')))
+            booster.set_param({'nthread':torch.get_num_threads()})
             net=(build_trunk(cfg,pretrained=True).eval(),booster)
         else:
             net,_,cfg=load_mil_checkpoint(io.BytesIO(z.read(path+'.pt')),cfg,'cpu')
@@ -38,7 +39,7 @@ def png(im):
     im.save(buf,format='PNG')
     return buf.getvalue()
 
-def analyze(raw,key,fold):
+def analyze(raw,key,fold,*,gray=None):
     import numpy as np
     import torch
     from pipeline.preprocessing.transforms import SlicePreprocessor,to_model_tensor
@@ -46,7 +47,8 @@ def analyze(raw,key,fold):
     with lock:
         model,cfg,threshold=load(key,fold)
         prep=SlicePreprocessor(cfg.preprocessing)
-        gray=[np.array(Image.open(io.BytesIO(b)).convert('L')) for b in raw]
+        if gray is None:
+            gray=[np.asarray(Image.open(io.BytesIO(b)).convert('L')) for b in raw]
         x,geometry=zip(*(prep(g) for g in gray))
         norm=cfg.preprocessing.normalize
         t=to_model_tensor(np.stack(x),norm.mean,norm.std)
@@ -54,14 +56,13 @@ def analyze(raw,key,fold):
         if key=='xgb':
             import xgboost as xgb
             trunk,booster=model
-            with torch.no_grad():
+            with torch.inference_mode():
                 features=torch.cat([trunk(chunk)['layer4'].mean((2,3)) for chunk in t.split(8)])
-            score=float(booster.predict(xgb.DMatrix(features.mean(0,keepdim=True).numpy()))[0])
+            score=float(booster.predict(xgb.DMatrix(features.mean(0,keepdim=True).numpy(),nthread=torch.get_num_threads()))[0])
         else:
-            output=bag_cams(model,t,target_class=1,chunk_size=8)
+            output=bag_cams(model,t,chunk_size=8,decision_threshold=threshold,return_details=False)
             score=float(output['probs'][1])
-            if score<threshold:
-                output=bag_cams(model,t,target_class=0,chunk_size=8)
+            del t, x
             if output['attention'] is not None:attention=output['attention'].tolist()
             for name in ('Grad-CAM','Grad-CAM++'):
                 for g,geo,cam in zip(gray,geometry,output['maps'][name]):

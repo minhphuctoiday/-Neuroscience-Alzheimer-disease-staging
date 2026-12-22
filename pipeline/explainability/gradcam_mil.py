@@ -21,7 +21,12 @@ from src.cam_core import gradcam_maps
 
 
 def bag_cams(model, images: torch.Tensor, target_class: int = None, target_layer: str = "layer4",
-             chunk_size: int = None) -> dict:
+             chunk_size: int = None, *, decision_threshold: float = None, return_details: bool = True) -> dict:
+    """Select the binary target from the same forward pass when a threshold is supplied.
+    Omit large diagnostic tensors for the app, keeping the research API intact.
+    """
+    if decision_threshold is not None and target_class is not None:
+        raise ValueError("Specify a class or a threshold, not both")
     model.eval()
     device = next(model.parameters()).device
     enc, trunk = model.encoder, model.encoder.trunk
@@ -33,7 +38,8 @@ def bag_cams(model, images: torch.Tensor, target_class: int = None, target_layer
     with torch.no_grad():
         parts = [trunk(images[i:i + chunk].to(device), taps=before) for i in range(0, images.shape[0], chunk)]
         feats = {k: torch.cat([p[k] for p in parts]) for k in before}
-    A = feats[target_layer].detach().clone().requires_grad_(True)
+    del parts
+    A = feats.pop(target_layer).detach().requires_grad_(True)
     with torch.enable_grad():
         f = {k: v for k, v in feats.items() if k != target_layer}
         f.update(trunk.forward_from(target_layer, A, taps=after + (target_layer,)))
@@ -41,15 +47,37 @@ def bag_cams(model, images: torch.Tensor, target_class: int = None, target_layer
         mask = torch.ones(1, emb.shape[0], dtype=torch.bool, device=device)
         out = model.pool_and_classify(emb, mask)
         logits = out["logits"][0]
-        c = int(logits.argmax()) if target_class is None else int(target_class)
+        probs = torch.softmax(logits.detach().float(), 0).cpu().numpy()
+        if decision_threshold is not None:
+            if len(probs) != 2:
+                raise ValueError("A decision threshold requires two classes")
+            c = int(float(probs[1]) >= decision_threshold)
+        else:
+            c = int(logits.argmax()) if target_class is None else int(target_class)
         (g,) = torch.autograd.grad(logits[c], A)
-    A64 = A.detach().permute(0, 2, 3, 1).cpu().numpy().astype("float64")
-    g64 = g.detach().permute(0, 2, 3, 1).cpu().numpy().astype("float64")
-    maps = {m: v.astype("float32") for m, v in gradcam_maps(A64, g64).items()}
     att = out["attention"]
-    return {"maps": maps, "class": c, "probs": torch.softmax(logits.detach().float(), 0).cpu().numpy(),
-            "attention": None if att is None else att[0].detach().cpu().numpy(),
-            "grad": g64, "activations": A64}
+    result = {"class": c, "probs": probs,
+              "attention": None if att is None else att[0].detach().cpu().numpy()}
+    del feats, f, out, emb, logits
+    # Pooling and gradients above use every slice. Only the independent map
+    # arithmetic is streamed, so attention and the selected logit are unchanged.
+    def nhwc(t):
+        return t.detach().permute(0, 2, 3, 1).cpu().numpy().astype("float64")
+
+    if return_details:
+        result["activations"], result["grad"] = nhwc(A), nhwc(g)
+        maps = gradcam_maps(result["activations"], result["grad"])
+        result["maps"] = {name: values.astype("float32") for name, values in maps.items()}
+    else:
+        result["maps"] = {}
+        for offset in range(0, len(A), chunk):
+            region = slice(offset, offset + chunk)
+            maps = gradcam_maps(nhwc(A[region]), nhwc(g[region]))
+            for name, values in maps.items():
+                if name not in result["maps"]:
+                    result["maps"][name] = np.empty((len(A), *values.shape[1:]), dtype="float32")
+                result["maps"][name][region] = values
+    return result
 
 
 def cam_mass(maps: np.ndarray) -> np.ndarray:
