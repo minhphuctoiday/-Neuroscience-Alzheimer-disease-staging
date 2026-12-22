@@ -1,3 +1,4 @@
+import Login from './Login'
 import Operations from './Operations'
 import {QRCodeSVG} from 'qrcode.react'
 import React,{useState as use,useEffect,createContext,useContext} from 'react'
@@ -33,8 +34,10 @@ function Photo({s,col=0,idx=0}){
 }
 const ViewImg=({s,idx=0})=><div className="miniFilm"><Photo s={s} idx={idx}/>{hasCam(s)&&<Photo s={s} idx={idx} col={1}/>}</div>
 async function api(path,body?:any){
- const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-BV':'1',...(body instanceof FormData?{}:{'Content-Type':'application/json'})},body:body instanceof FormData?body:JSON.stringify(body)})
- if(!res.ok){let msg=(await res.json().catch(()=>({}))).detail;throw new Error(typeof msg==='string'?msg:'Không thể xử lý. Kiểm tra dữ liệu và kết nối máy chủ.')}
+ let res:Response
+ try{res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-BV':'1',...(body instanceof FormData?{}:{'Content-Type':'application/json'})},body:body instanceof FormData?body:JSON.stringify(body)})}
+ catch{throw new Error('Không kết nối được máy chủ. Hãy kiểm tra ứng dụng localhost rồi thử lại.')}
+ if(!res.ok){let msg=(await res.json().catch(()=>({}))).detail;throw Object.assign(new Error(typeof msg==='string'?msg:'Không thể xử lý. Kiểm tra dữ liệu và kết nối máy chủ.'),{status:res.status,retryAfter:Number(res.headers.get('Retry-After'))})}
  return res.json()
 }
 function App(){
@@ -64,14 +67,17 @@ function App(){
  const page={backups:BackupPage,desk:Desk,admin:Admin,patients:Patients,profile:Profile,create:Create,history:Queue,reports:Queue,reader:Reader,sheet:Sheet,oasis:Oasis,xai:Research,research:Research,users:Accounts,models:Models,logs:Logs,access:Access}[active]
  const Page=page,u=d?.user
  return <C.Provider value={{d,active,id:Number(num),send,dialogSet,err,busy,admin,drafts}}>
- {d===undefined?<div className="p-10">Đang kết nối…</div>:!d?<main><article className="auth"><Logo/><div><h2>Đăng nhập hệ thống MRI</h2><p>Chẩn đoán hình ảnh · Môi trường nghiên cứu</p></div>
- <form onSubmit={e=>{e.preventDefault();send('login',Object.fromEntries(new FormData(e.currentTarget)),()=>location.hash='')}}><label>Email<input name="email" type="email" required autoComplete="username" placeholder="Email tài khoản"/></label><label>Mật khẩu<input name="password" type="password" required autoComplete="current-password"/></label><button className="btn" disabled={!!busy}><Lock/>Đăng nhập</button></form><small>Chỉ sử dụng dữ liệu đã loại bỏ thông tin nhận dạng.</small></article></main>:
+ {d===undefined?<div className="p-10">Đang kết nối…</div>:!d?<Login initialError={error} clearError={()=>err('')} signIn={async credentials=>{
+   await api('login',credentials)
+   const next=await api('state')
+   set(next);err('');dialogSet(null)
+ }}/>:
  <><div className="shade" onClick={()=>show(false)}/><aside id="side"><Logo/><nav><label>{admin?'Quản trị':'Không gian bác sĩ'}</label>{navItems(main)}<label>Nghiên cứu</label>{navItems(more)}</nav><div className="spacer"/>
  <button className="nav" onClick={()=>{show(false);dialogSet(<Help/>)}}><BookOpen/>Hướng dẫn</button><div className="identity flex"><span className="av">{sign(u)}</span><div><b>{u.name}</b><br/><small>{roleTitle(u)}</small></div><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></div></aside>
  <main><header><button id="menu" aria-label="Menu" className="icon" onClick={()=>show(true)}><Menu/></button><h1>{titles[active]}</h1><span className="tag green hideSmall">Localhost</span><button className="icon hideSmall" title="Toàn màn hình" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Maximize/></button><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></header>
  <div id="view"><div className="stack"><Page key={hash}/></div><div className="bottom">BỆNH VIỆN ĐẠI HỌC QUỐC GIA · Bản nghiên cứu trên localhost · Không sử dụng để chẩn đoán</div></div></main></>}
  {dialog&&d&&<div className="veil"><article className="pop"><button type="button" className="exit" aria-label="Đóng" onClick={()=>dialogSet(null)}>×</button>{dialog}</article></div>}
- {busy&&<div className="veil"><article role="status">{busy==='screening'?'Đang kiểm tra từng ảnh và phân tích nếu cả bộ đạt yêu cầu…':'Đang xử lý…'}</article></div>}{error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
+ {busy&&<div className="veil"><article role="status">{busy==='screening'?'Đang kiểm tra từng ảnh và phân tích nếu cả bộ đạt yêu cầu…':'Đang xử lý…'}</article></div>}{d&&error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
 }
 function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đọc phim và lập phiếu cho ca do mình tạo. Chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. OASIS dự đoán hai nhóm theo ngưỡng của fold đã chọn. Chế độ bốn mức thử nghiệm dùng một lát và mô hình riêng.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Trong phòng đọc, dùng phím ← → để đổi lát, kéo vạch để so sánh ảnh và chọn tối đa 5 lát cho phiếu. Lát đầu là ảnh chính. Bản tạm được giữ khi chuyển màn hình trong cùng tab. Lưu nháp trước khi đóng tab hoặc đăng xuất. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
 function Cards({items}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}><div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}

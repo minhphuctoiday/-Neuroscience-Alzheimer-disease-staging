@@ -175,3 +175,56 @@ input.search[type=search]{max-width:310px;padding:10px}.check{display:flex;align
 @media(max-width:910px){.opsGrid{grid-template-columns:1fr}}
 @media(max-width:510px){.opsBars small{font-size:10px}.opsBars{gap:3px}.opsGrid article{padding:14px}.opsScores strong{font-size:19px}}
 @media print{.stageScores{break-inside:avoid;font-size:11px}.stageScores>div{margin:1px 0}}
+/* Sign-in */
+.login main.loginPage{min-height:100svh;background:linear-gradient(125deg,#e2f5f5,#f1f7fa 55%,#e4eef9);display:flex;flex-direction:column;justify-content:center;align-items:center;gap:22px;padding:32px 4%}
+.accessPanel{display:grid;grid-template-columns:1.08fr 1fr;width:min(1060px,100%);min-height:592px;border-radius:26px;background:white;box-shadow:0 23px 70px #10385618;overflow:hidden;border:1px solid #fff}
+.loginArt{display:flex;flex-direction:column;padding:42px 0;background:linear-gradient(150deg,#d4f6f5,#d8f1fb);color:#0b384e;justify-content:space-between;min-width:0}
+.researchLabel,.loginFoot,.loginOptions,.loginInput,.loginOptions label,#loginFeedback{display:flex;align-items:center}
+.researchLabel{font-size:11px;letter-spacing:1.65px;font-weight:750;gap:9px;color:#086d76;margin:0 9%}
+.researchLabel svg{width:22px;height:22px}
+.brainArt{background:url('/brain.png') no-repeat 54% center;background-size:auto 91%;height:340px;flex:1;min-height:300px;max-height:397px;mask-image:linear-gradient(transparent 4.5%,#000 14%,#000 86%,transparent 95.5%)}
+.loginIntro{padding:0 9%}
+.loginIntro h2,.auth .loginHeading h1{font-size:clamp(26px,2.45vw,35px);line-height:1.26;letter-spacing:-1px;font-weight:730;margin:0;color:#0b344f}
+.loginIntro p,.loginHeading p{margin:9px 0 0;font-size:15px;line-height:1.6;color:#385970}
+.loginPage article.auth{width:100%;max-width:none;padding:46px clamp(36px,5vw,68px);border:none;box-shadow:none;border-radius:0;gap:0;display:flex;flex-direction:column;justify-content:center}
+.loginPage .auth .hospitalLogo{margin:0 0 34px -6px;padding:0;width:min(252px,100%);border-radius:0}
+.auth .loginHeading p{color:#597185;margin-top:6px}
+.auth form{margin-top:26px;gap:18px}
+.auth .loginField label{font-size:14px;font-weight:650;color:#17374e;display:block;margin-bottom:7px}
+.auth .loginInput{border:1px solid #c9d9e4;border-radius:11px;padding-left:15px;color:#668198;background:white;gap:10px}
+.auth .loginInput:focus-within{border-color:#058486;box-shadow:0 0 0 3px #02878c20}
+.auth .loginInput:has([aria-invalid=true]){border-color:#c44939}
+.auth .loginInput>svg,.loginEye svg,.loginSubmit svg,.loginFoot svg,#loginFeedback svg{height:18px;width:18px;flex-shrink:0}
+.auth .loginInput input:not([type=range],[hidden]){border:0;outline:none;padding:0 10px 0 0;min-height:49px;font-size:15px;color:#122f47;flex:1}
+.auth .loginInput input::placeholder{color:#738597}
+.auth input::-ms-reveal{display:none}
+.loginEye{color:#516b7c;justify-content:center;width:46px;height:46px;border-radius:9px}
+.loginEye:hover{color:#00767a;background:#f1f9f9}
+.loginOptions{justify-content:space-between;flex-wrap:wrap;gap:8px}
+.auth .loginOptions label{display:flex;align-items:center;font-size:13px;font-weight:500;cursor:pointer;color:#486075}
+.auth .loginOptions input[type=checkbox]{width:16px;height:16px;padding:0;accent-color:#007d7e;margin:0;cursor:pointer}
+.loginHelpLink{font-size:13px;color:#007377;font-weight:650}
+.loginHelpLink:hover{text-decoration:underline}
+#loginHelp,#loginFeedback{border-radius:9px;padding:11px 13px;font-size:13px;line-height:1.55;margin:0}
+#loginHelp{background:#edf6fa;color:#33576c}
+#loginFeedback{background:#fff0ed;color:#9e3325;gap:9px}
+#loginFeedback:empty{display:none}
+.auth .loginField small{display:block;margin-top:6px;color:#996020}
+.auth .loginSubmit{width:100%;min-height:49px;font-size:15px;font-weight:650;margin-top:3px;background:#007b80;border-radius:11px;box-shadow:0 4px 10px #017a811d}
+.auth .loginSubmit:hover{background:#00666c}
+.auth .loginSubmit:disabled{opacity:.68;cursor:wait}
+.auth button:focus-visible{outline:3px solid #16949c;outline-offset:3px}
+.loginFoot{color:#4a667b;font-size:13px;gap:7px;justify-content:center;text-align:center}
+@media(max-width:800px){
+ .login main.loginPage{padding:22px 16px;gap:18px}
+ .accessPanel{display:block;min-height:0;max-width:452px;border-radius:20px}
+ .loginArt{display:none}
+ .loginPage article.auth{padding:34px clamp(20px,6vw,38px)}
+ .loginPage .auth .hospitalLogo{margin-bottom:27px;width:222px}
+ .auth .loginInput input:not([type=range],[hidden]){font-size:16px}
+ .loginFoot{max-width:380px;font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .loginSubmit .lucide-loader-circle{animation:loginSpin .85s linear infinite}
+ @keyframes loginSpin{to{transform:rotate(360deg)}}
+}

@@ -3,7 +3,7 @@ from typing import Literal,Annotated
 from pathlib import Path
 from hashlib import sha256
 from threading import Lock
-import os,io,logging,secrets,time
+import os,io,logging,secrets,time,math
 import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
@@ -120,25 +120,49 @@ class Review(BaseModel):
     finish:bool
     version:int
     slices:list[int]|None=Field(default=None,min_length=1,max_length=5)
+# Local single-process login throttling. Reserve an attempt before password verification.
 attempts=[]
+login_lock=Lock()
+dummy_hash=ph.hash(secrets.token_urlsafe(32))
+
+
 @app.post('/api/login')
 def login(form:Credentials,response:Response):
-    now=time.monotonic()
-    attempts[:]=[x for x in attempts if x>now-60]
-    reject(len(attempts)<12,'Thử lại sau một phút.',429)
-    with db() as c:
-        u=c.execute('select * from users where email=%s and active',(form.email.lower().strip(),)).fetchone()
-        try:valid=u and ph.verify(u['password'],form.password)
-        except VerificationError:valid=False
-        if not valid:
-            attempts.append(now)
-            raise HTTPException(401,'Email hoặc mật khẩu không đúng, hoặc tài khoản bị khóa.')
-        sid=secrets.token_urlsafe(36)
-        c.execute('delete from sessions where expires<=now()')
-        c.execute("insert into sessions values(%s,%s,now()+interval '8 hours')",(token(sid),u['id']))
-        log(c,u,'Đăng nhập')
+    email=form.email.lower().strip()
+    with login_lock:
+        now=time.monotonic()
+        attempts[:]=[a for a in attempts if a[0]>now-60]
+        recent=[a for a in attempts if a[1]==email]
+        limited=attempts if len(attempts)>=48 else recent if len(recent)>=12 else []
+        if limited:
+            seconds=max(1,math.ceil(limited[0][0]+60-now))
+            raise HTTPException(429,'Vui lòng chờ trước khi thử lại.',headers={'Retry-After':str(seconds)})
+        entry=(now,email,object())
+        attempts.append(entry)
+    failed=False
+    success=False
+    try:
+        with db() as c:
+            u=c.execute('select * from users where email=%s and active',(email,)).fetchone()
+            try:
+                valid=ph.verify(u['password'] if u else dummy_hash,form.password)
+            except VerificationError:
+                valid=False
+            if not u or not valid:
+                failed=True
+                raise HTTPException(401,'Email hoặc mật khẩu không đúng, hoặc tài khoản bị khóa.')
+            sid=secrets.token_urlsafe(36)
+            c.execute('delete from sessions where expires<=now()')
+            c.execute("insert into sessions values(%s,%s,now()+interval '8 hours')",(token(sid),u['id']))
+            log(c,u,'Đăng nhập')
+        success=True
+    finally:
+        if not failed:
+            with login_lock:
+                attempts[:]=[a for a in attempts if a[1]!=email or a[0]>now] if success else [a for a in attempts if a is not entry]
     response.set_cookie('sid',sid,max_age=28800,httponly=True,samesite='strict')
     return True
+
 @app.post('/api/logout')
 def logout(request:Request,response:Response,u=Depends(me)):
     with db() as c:

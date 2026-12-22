@@ -8,7 +8,7 @@ const url='http://127.0.0.1:8765/'
 await p.goto(url);await p.locator('form').waitFor()
 await p.screenshot({path:'private/login.png'})
 const [email,password]=fs.readFileSync('private/tai-khoan.txt','utf8').split(/\r?\n/).find(l=>l.startsWith('doctor@')).split(/\s+/)
-await p.fill('[name=email]',email);await p.fill('[name=password]',password);await p.locator('form button').click();await p.locator('aside').waitFor()
+await p.fill('[name=email]',email);await p.fill('[name=password]',password);await p.locator('form button[type=submit]').click();await p.locator('aside').waitFor()
 await p.goto(url+'#research')
 const frame=p.frameLocator('iframe')
 for(const v of ['compare','train','cv','age','source','past','mri','research']){
