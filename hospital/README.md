@@ -84,3 +84,13 @@ Loại 16 ảnh trùng chính xác. Huấn luyện 1.310 ảnh, chọn ngưỡng
 Cả 40 ảnh CT đầu đều bị chặn, còn một CT ngực lọt qua. Đã đánh giá lại trên cùng tập kiểm thử của v1 sau khi điều chỉnh mô hình, cần tập độc lập để xác minh khả năng tổng quát. Đây là kết quả phân loại từng ảnh trong tập thử nghiệm của bộ lọc, không dùng làm ước tính độ chính xác chẩn đoán hay hiệu quả trên cả ca. Chi tiết trong `local-artifacts/mri_validator.json`.
 
 Khi PostgreSQL cục bộ đang chạy, kiểm thử quyền theo ca bằng `.\.venv\Scripts\python.exe -m unittest -v test_permissions test_mri_validator`. Bài thử quyền dùng bảng tạm và rollback. Với app đã build, Edge và Playwright có sẵn trong Node, chạy `node check_screening.cjs` để thử giao diện với API giả lập.
+
+## Phòng đọc và phiếu kết quả MRI
+
+- Mở ca có nhiều lát. Dùng phím ← → hoặc thanh trượt để chọn lát. Chọn **Song song** hoặc **Kéo so sánh** để đối chiếu MRI gốc với Grad-CAM hoặc Grad-CAM++. XGBoost chỉ hiển thị MRI gốc.
+- Khi có trọng số Attention hợp lệ, chọn cột để xem ảnh, chọn một trong tối đa 5 ảnh có trọng số cao nhất hoặc đưa cả nhóm vào phiếu. Trọng số thể hiện cách mô hình gộp thông tin theo lát. Không suy ra vị trí tổn thương hoặc xác suất bệnh từ trọng số này.
+- Chọn từ 1 đến 5 lát. Lát đầu tiên là ảnh chính, các lát khác in trong phụ lục theo thứ tự lựa chọn, tối đa 2 lát mỗi trang phụ lục. Dùng **Xem trước phiếu** để soát lại. **Lưu nháp** lưu cả nhận xét và danh sách lát vào PostgreSQL. Khi hoàn tất, phiếu bị khóa.
+- API lưu vị trí lát từ 0 trong `studies.snapshot.slices`. Giao diện đánh số từ 1. Không yêu cầu thay đổi lược đồ. Phiếu cũ thiếu trường này giữ nguyên ảnh đầu tiên.
+- Trong Báo cáo, QR ngoại tuyến mặc định chỉ chứa mã BN và MRI. Có thể bỏ QR hoặc chọn **Kèm kết quả AI** trước khi in. QR tóm tắt là văn bản đọc được bởi bất kỳ ai có mã, không bao gồm họ tên hay nhận xét. Tùy chọn này chỉ có hiệu lực cho lần mở phiếu hiện tại.
+- In hoặc lưu PDF khổ A4 ở tỷ lệ 100%. Tắt đầu và chân trang của trình duyệt nếu không muốn in URL. Nhận xét dài tự chảy sang trang sau.
+- Kiểm thử giao diện bằng `node check_reader.cjs` khi đã build và có Edge cùng Playwright. Các yêu cầu API được mô phỏng. Kiểm tra lưu, khóa và quyền truy cập ở PostgreSQL bằng `test_permissions.py`.

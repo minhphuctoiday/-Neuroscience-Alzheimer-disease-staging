@@ -35,7 +35,7 @@ async function api(path,body?:any){
  return res.json()
 }
 function App(){
- const drafts=React.useRef(new Map<number,{note:string,net:number,version:number}>()).current
+ const drafts=React.useRef(new Map<number,{note:string,net:number,slices:number[],version:number}>()).current
  useEffect(()=>{
   const warn=(e:BeforeUnloadEvent)=>{if(drafts.size){e.preventDefault();e.returnValue=true}}
   window.addEventListener('beforeunload',warn)
@@ -56,7 +56,7 @@ function App(){
  }
  const [key,num]=hash.slice(1).split('/'),admin=d?.user.role==='admin',main=admin?['admin','users','models','access','logs',...(d.settings.viewpatients?['patients']:[])]:['desk','patients','create','history','reports'],more=['oasis','xai','research']
  const active=[...main,...more,...(!admin?['reader','profile','sheet']:[])].includes(key)?key:main[0]
- useEffect(()=>{document.body.className=(active==='reader'&&d?'dark ':'')+(menu?'open ':'')+(!d?'login':'')},[active,menu,d])
+ React.useLayoutEffect(()=>{document.body.className=(active==='reader'&&d?'dark ':'')+(menu?'open ':'')+(!d?'login':'')},[active,menu,d])
  const navItems=all=>all.map(k=>{const I=icons[k];return <a key={k} href={'#'+k} onClick={()=>show(false)} className={'nav '+(k===active?'on':'')}><I/>{titles[k]}</a>})
  const page={desk:Desk,admin:Admin,patients:Patients,profile:Profile,create:Create,history:Queue,reports:Queue,reader:Reader,sheet:Sheet,oasis:Oasis,xai:Research,research:Research,users:Accounts,models:Models,logs:Logs,access:Access}[active]
  const Page=page,u=d?.user
@@ -70,7 +70,7 @@ function App(){
  {dialog&&d&&<div className="veil"><article className="pop"><button type="button" className="exit" aria-label="Đóng" onClick={()=>dialogSet(null)}>×</button>{dialog}</article></div>}
  {busy&&<div className="veil"><article role="status">{busy==='screening'?'Đang kiểm tra từng ảnh và phân tích nếu cả bộ đạt yêu cầu…':'Đang xử lý…'}</article></div>}{error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
 }
-function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đọc phim và lập phiếu cho ca do mình tạo. Chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. Mô hình dự đoán hai nhóm theo ngưỡng của fold đã chọn.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Bản tạm được giữ khi chuyển màn hình trong cùng tab. Lưu nháp trước khi đóng tab hoặc đăng xuất. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
+function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đọc phim và lập phiếu cho ca do mình tạo. Chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. Mô hình dự đoán hai nhóm theo ngưỡng của fold đã chọn.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Trong phòng đọc, dùng phím ← → để đổi lát, kéo vạch để so sánh ảnh và chọn tối đa 5 lát cho phiếu. Lát đầu là ảnh chính. Bản tạm được giữ khi chuyển màn hình trong cùng tab. Lưu nháp trước khi đóng tab hoặc đăng xuất. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
 function Cards({items}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}><div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}
 function Desk(){
  const {d,dialogSet}=ctx(),c=d.counts,s=d.studies.find(v=>v.stage<2)||d.studies[0]
@@ -127,55 +127,140 @@ function Create(){
  <Note>Kiểm tra ảnh mờ, trùng, độ tương phản và độ tương đồng giữa các lát. Hãy tự xác nhận mã bệnh nhân và lần chụp. MobileNetV3-Small sàng lọc từng ảnh tải lên. Nếu một ảnh không đạt, toàn bộ ca sẽ dừng trước khi phân tích và lưu. Bộ lọc thử nghiệm có thể nhận nhầm. Một lát cắt đơn lẻ không tương đương một ca đầy đủ trong nghiên cứu.</Note></>
 }
 const resultText=s=>s.result?(s.result.positive?'Nhóm có sa sút trí tuệ':'Nhóm không sa sút trí tuệ'):levels[pred[s.net][s.sample]]
+function weightsFor(s):number[]|null{
+ const values=s?.result?.attention
+ if(!Array.isArray(values)||values.length!==s.total||!values.every(x=>Number.isFinite(x)&&x>=0))return null
+ return Math.abs(values.reduce((a,b)=>a+b,0)-1)<0.001?values:null
+}
+const percent=(v:number)=>v.toLocaleString('vi-VN',{style:'percent',maximumFractionDigits:2})
+const rankSlices=(w:number[])=>w.map((_,i)=>i).sort((a,b)=>w[b]-w[a]||a-b).slice(0,5)
+function SliceChart({weights,current,go}){
+ const max=Math.max(...weights)
+ return <div className="sliceChart">
+  <div className="sliceLine"><b>Attention theo lát cắt</b><span>Lát {current+1} · {percent(weights[current])}</span></div>
+  <div className="bars" role="group" aria-label="Trọng số Attention">{weights.map((w,i)=>
+   <button key={i} aria-pressed={i===current} title={'Lát '+(i+1)+' · '+percent(w)} onClick={()=>go(i)}><span style={{height:Math.max(4,w/max*100)+'%'}}/></button>)}</div>
+  <div className="sliceLine"><small>1</small><small>Chọn cột để xem ảnh</small><small>{weights.length}</small></div>
+  <small>Chiều cao cột theo trọng số tương đối. Attention không phải xác suất bệnh hay mức độ tổn thương.</small>
+ </div>
+}
 function Reader(){
  const {d,id,send,drafts}=ctx(),v=d.studies.find(s=>s.id===id)
  const temp=v?.stage!==2?drafts.get(id):undefined
- const [net,N]=use(temp?.net??v?.net),[note,T]=use(temp?.note??v?.note??''),[idx,I]=use(0),[zoom,Z]=use(100),[light,L]=use(100),[opacity,O]=use(100),[col,B]=use(1)
+ const weights=weightsFor(v),top=weights?rankSlices(weights):[]
+ const initial:number[]=v?.snapshot?.slices??[v?.stage===0&&top.length?top[0]:0]
+ const [slices,pick]=use<number[]>(temp?.slices??initial)
+ const [net,N]=use(temp?.net??v?.net),[note,T]=use(temp?.note??v?.note??''),[idx,I]=use(slices[0])
+ const [zoom,Z]=use(100),[light,L]=use(100),[opacity,O]=use(100),[col,B]=use(1)
+ const [wipe,W]=use(false),[split,move]=use(50),[preview,showPreview]=use(false)
+ useEffect(()=>{
+  function keys(e:KeyboardEvent){
+   if(!v||preview||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]'))return
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault()
+    I(i=>Math.min(v.total-1,Math.max(0,i+(e.key==='ArrowLeft'?-1:1))))
+   }
+  }
+  window.addEventListener('keydown',keys)
+  return()=>window.removeEventListener('keydown',keys)
+ },[v,preview])
  if(!v)return <Back to="history"/>
  const s={...v,net},r=s.result,cam=r?.key!=='xgb',done=s.stage===2
- function edit(text,model){
-  T(text);N(model)
-  if(text===v.note&&model===v.net)drafts.delete(id)
-  else drafts.set(id,{note:text,net:model,version:temp?.version??v.version})
+ const patient=d.patients.find(p=>p.id===s.patient)
+ function edit(text,model,chosen=slices){
+  if(done)return
+  T(text);N(model);pick(chosen)
+  if(text===v.note&&model===v.net&&chosen.join()===initial.join())drafts.delete(id)
+  else drafts.set(id,{note:text,net:model,slices:chosen,version:temp?.version??v.version})
  }
- const save=finish=>send('reviews/'+id,{net,note,finish,version:temp?.version??v.version},()=>{
+ const save=finish=>send('reviews/'+id,{net,note,slices,finish,version:temp?.version??v.version},()=>{
   drafts.delete(id)
   location.hash=finish?'sheet/'+id:'history'
  })
+ if(preview)return <><div className="head actions"><button className="sec" onClick={()=>showPreview(false)}><ArrowLeft/>Tiếp tục đọc phim</button><b>Xem trước · Chưa khóa phiếu</b></div>
+  <Report s={{...s,note,snapshot:{...patient,reviewer:d.user.name,slices}}} mode="off" draft/></>
  const slider=(t,n,set,min=0,max=100)=><label>{t}<input type="range" min={min} max={max} value={n} onChange={e=>set(+e.target.value)}/>{n}%</label>
- const pane=overlay=><div className="pane"><div className="canvas"><div className="pan relative" style={{width:zoom+'%',filter:'brightness('+light+'%)'}}><Photo s={s} idx={idx}/>{overlay&&<div className="absolute inset-0" style={{opacity:opacity/100}}><Photo s={s} idx={idx} col={col}/></div>}</div></div><p>{overlay?(col===1?'Grad-CAM':'Grad-CAM++'):'MRI gốc'}</p></div>
- return <><div className="head patientHead"><Back to="history"/><Who p={d.patients.find(p=>p.id===s.patient)}/>MRI-{id}<Tag s={s.stage}/>{done&&<a className="btn" href={'#sheet/'+id}>Xem phiếu</a>}</div>
- <div className="station"><article className="monitor"><div className="tools">{slider('Thu phóng',zoom,Z,60,260)}{slider('Độ sáng',light,L,40,180)}<button className="link" onClick={()=>{Z(100);L(100);O(100)}}>Đặt lại</button></div>
- <div className={'panes '+(!cam?'single':'')}>{pane(false)}{cam&&pane(true)}</div>
- <div className="tools">{cam&&<><select value={col} onChange={e=>B(+e.target.value)}><option value={1}>Grad-CAM</option><option value={2}>Grad-CAM++</option></select>{slider('Độ đậm',opacity,O)}</>}</div>
- {r&&<div className="flex wrap my-4"><b>Lát {idx+1}/{s.total}</b><input type="range" min={0} max={s.total-1} value={idx} onChange={e=>I(+e.target.value)}/>{r.attention&&<span>Attention · {fmt(r.attention[idx])}</span>}</div>}
+ const map=col===1?'Grad-CAM':'Grad-CAM++'
+ const pane=overlay=><div className="pane"><div className="canvas">
+  <div className="pan relative" key={idx} style={{width:zoom+'%'}}>
+   <div style={{filter:'brightness('+light+'%)'}}>
+    <Photo s={s} idx={idx}/>
+    {overlay&&<div key={col} className="absolute inset-0" style={{opacity:opacity/100,clipPath:wipe?'inset(0 0 0 '+split+'%)':'none'}}><Photo s={s} idx={idx} col={col}/></div>}
+   </div>
+   {wipe&&<><div className="wipeMark" style={{left:split+'%'}}/><input className="wipeHandle" aria-label="Vạch so sánh" type="range" value={split} onChange={e=>move(+e.target.value)}/></>}
+  </div>
+ </div><p>{wipe?'MRI gốc  ↔  '+map:overlay?map:'MRI gốc'} · Lát {idx+1}</p></div>
+ return <><div className="head patientHead"><Back to="history"/><Who p={patient}/>MRI-{id}<Tag s={s.stage}/>{done&&<a className="btn" href={'#sheet/'+id}>Xem phiếu</a>}</div>
+ <div className="station"><article className="monitor">
+ <div className="tools">{slider('Thu phóng',zoom,Z,60,260)}{slider('Độ sáng',light,L,40,180)}<button className="link" onClick={()=>{Z(100);L(100);O(100);move(50)}}>Đặt lại</button></div>
+ {cam&&<div className="mapTools"><div className="mriSwitch"><button aria-pressed={!wipe} onClick={()=>W(false)}>Song song</button><button aria-pressed={wipe} onClick={()=>W(true)}>Kéo so sánh</button></div>
+ <select aria-label="Bản đồ nhiệt" value={col} onChange={e=>B(+e.target.value)}><option value={1}>Grad-CAM</option><option value={2}>Grad-CAM++</option></select></div>}
+ <div className={'panes '+(!cam||wipe?'single':'')}>{!wipe&&pane(false)}{cam&&pane(true)}</div>
+ {cam&&<div className="tools">{slider('Độ đậm',opacity,O)}{wipe&&<span>Kéo vạch trên ảnh · {split}%</span>}</div>}
+ {s.total>1&&<div className="sliceNav"><button aria-label="Lát trước" disabled={!idx} onClick={()=>I(idx-1)}>←</button><b>Lát {idx+1}/{s.total}</b><input aria-label="Lát đang xem" type="range" min={0} max={s.total-1} value={idx} onChange={e=>I(+e.target.value)}/><button aria-label="Lát tiếp" disabled={idx===s.total-1} onClick={()=>I(idx+1)}>→</button></div>}
+ {weights&&s.total>1&&<>
+  <SliceChart weights={weights} current={idx} go={I}/>
+  <div className="sliceLine"><b>Trọng số cao nhất</b>{!done&&<button className="link" onClick={()=>{if(temp&&slices.join()!==initial.join()&&!confirm("Thay danh sách ảnh đã chọn bằng các lát có trọng số cao nhất?"))return;edit(note,net,top);I(top[0])}}>Dùng {top.length} lát này cho phiếu</button>}</div>
+  <div className="peakRow">{top.map(i=><button key={i} aria-pressed={idx===i} onClick={()=>I(i)}><Photo s={s} idx={i}/><b>Lát {i+1}</b><span>{percent(weights[i])}</span></button>)}</div>
+ </>}
  <small>{cam?'Màu nóng ước lượng vùng ảnh hưởng đến mô hình, không định vị tổn thương.':'Không có Grad-CAM cho mô hình XGBoost.'}</small></article>
  <article className="findings"><div className="head"><h2>Kết quả AI</h2>{!r&&<select value={net} disabled={done} onChange={e=>edit(note,+e.target.value)}>{nets.map((n,i)=><option key={i} value={i}>{n}</option>)}</select>}</div>
  <small>{r?names[r.key]+' · OASIS-1 · Fold '+r.fold:'Ảnh mẫu 4 mức ngoài OASIS-1'}</small><h2 className="reading">{resultText(s)}</h2>
  {r&&<p className="my-3">{r.screening ? 'Đã qua bộ lọc đầu vào · '+r.screening.count+'/'+s.total+' ảnh · '+r.screening.method : 'Ca cũ chưa có thông tin sàng lọc ảnh.'}</p>}
  {r?<><p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p><p className="my-3">Kết quả nhị phân cho cả bộ ảnh, không xác định giai đoạn Alzheimer.</p></>:<><div className="levels">{levels.map((l,i)=><span key={i} className={l===resultText(s)?'lit':''}>{l}</span>)}</div><p>Nhãn gốc · {levels[Math.floor(s.sample/2)]}</p><p>{nets[1-net]} · {levels[pred[1-net][s.sample]]}</p></>}
+ {s.total>1&&<div className="sliceChoice">
+  <div className="sliceLine"><b>Ảnh trên phiếu</b><span>{slices.length}/5</span></div>
+  <small>Lát đầu tiên là ảnh chính. Các lát còn lại vào phụ lục.</small>
+  {slices.map((i,k)=><div className="chosen" key={i}>
+   <button aria-pressed={idx===i} onClick={()=>I(i)}>Lát {i+1}</button>
+   {!k?<span>Ảnh chính</span>:!done&&<button onClick={()=>edit(note,net,[i,...slices.filter(j=>j!==i)])}>Đặt chính</button>}
+   {!done&&slices.length>1&&<button aria-label={'Bỏ lát '+(i+1)} onClick={()=>edit(note,net,slices.filter(j=>j!==i))}>×</button>}
+  </div>)}
+  {!done&&<button className="sec wide" disabled={slices.includes(idx)||slices.length===5} onClick={()=>edit(note,net,[...slices,idx])}>{slices.includes(idx)?'Lát '+(idx+1)+' đã chọn':slices.length===5?'Bỏ một lát để chọn thêm':'+ Thêm lát '+(idx+1)}</button>}
+  {!done&&slices[0]!==idx&&<button className="link" onClick={()=>edit(note,net,[idx,...slices.filter(i=>i!==idx).slice(0,4)])}>{slices.length===5&&!slices.includes(idx)?'Thay lát cuối và đặt lát '+(idx+1)+' làm ảnh chính':'Đặt lát '+(idx+1)+' làm ảnh chính'}</button>}
+ </div>}
  <label className="noteLabel">Nhận xét của bác sĩ<textarea value={note} readOnly={done} maxLength={4000} placeholder="Ghi nhận xét và lưu trước khi rời trang…" onChange={e=>edit(e.target.value,net)}/></label>
- {temp&&<p role="status">Bản tạm trong tab này · Chọn Lưu nháp để lưu vào hồ sơ. <button className="link" onClick={()=>{if(confirm('Bỏ thay đổi chưa lưu?'))edit(v.note,v.net)}}>Bỏ thay đổi</button></p>}
- {!done&&<div className="flex wrap"><button className="sec" onClick={()=>save(false)}>Lưu nháp</button><button className="btn" onClick={()=>{if(confirm('Hoàn tất và khóa phiếu kết quả?'))save(true)}}>Hoàn tất</button></div>}</article></div></>
+ {temp&&<p role="status">Bản tạm trong tab này · Chọn Lưu nháp để lưu vào hồ sơ. <button className="link" onClick={()=>{if(confirm('Bỏ thay đổi chưa lưu?'))edit(v.note,v.net,initial)}}>Bỏ thay đổi</button></p>}
+ {!done&&<div className="flex wrap"><button className="sec" onClick={()=>save(false)}>Lưu nháp</button><button className="sec" onClick={()=>showPreview(true)}>Xem trước phiếu</button><button className="btn" onClick={()=>{if(confirm('Hoàn tất và khóa phiếu kết quả?'))save(true)}}>Hoàn tất</button></div>}</article></div></>
 }
 function Sheet(){
- const {d,id}=ctx(),s=d.studies.find(s=>s.id===id)
+ const {d,id,err}=ctx(),s=d.studies.find(s=>s.id===id)
+ const [mode,setMode]=use('codes'),[printing,wait]=use(false)
  if(s?.stage!==2)return <Back to="reports"/>
- const p=s.snapshot,r=s.result,model=r?names[r.key]:nets[s.net]
+ async function print(){
+  const title=document.title
+  wait(true)
+  try{
+   const images=Array.from(document.querySelectorAll<HTMLImageElement>('.mriReport img'))
+   if(!s.result){const grid=new Image();grid.src='/grid.png';images.push(grid)}
+   await Promise.all(images.map(image=>image.decode()))
+   await document.fonts.ready
+   document.title='MRI-'+id+'-BN-'+s.patient
+   window.print()
+  }catch{err('Không tải được đầy đủ ảnh. Vui lòng tải lại trang trước khi in.')}
+  finally{document.title=title;wait(false)}
+ }
+ return <><div className="head actions reportActions"><Back to="reports"/><a href={'#reader/'+id} className="sec">Xem ảnh</a>
+ <label>QR <select aria-label="Nội dung QR" value={mode} onChange={e=>setMode(e.target.value)}>
+ <option value="codes">Chỉ mã hồ sơ và phiếu</option><option value="summary">Kèm kết quả AI</option><option value="off">Không in QR</option></select></label>
+ <button className="btn" disabled={printing} onClick={print}><FileDown/>{printing?'Đang tải ảnh…':'In / Lưu PDF'}</button></div>
+ {mode==='summary'&&<div className="actions qrWarning" role="status">Ai quét mã này cũng đọc được kết quả AI. Chỉ chia sẻ phiếu với người được phép.</div>}
+ <Report s={s} mode={mode} draft={false}/></>
+}
+function Report({s,mode,draft}){
+ const id=s.id,p=s.snapshot,r=s.result,model=r?names[r.key]:nets[s.net]
+ const selection:number[]=p.slices??[0],weights=weightsFor(s)
  const classification=r?'Phân nhóm AI':'Mức độ AI dự đoán (ảnh mẫu)'
- const summary=[
-  'MRI não • Chỉ dùng cho nghiên cứu',
-  'Mã hồ sơ bệnh nhân: BN-'+s.patient,
-  'Mã phiếu: MRI-'+id,
-  'Hoàn tất: '+when(s.updated),
-  classification+': '+resultText(s),
-  'Mô hình: '+model,
-  'Không thay thế chẩn đoán của bác sĩ.'
- ].join('\n')
+ const codes=['Mã hồ sơ bệnh nhân: BN-'+s.patient,'Mã phiếu: MRI-'+id]
+ const summary=mode==='summary'?[...codes,'Hoàn tất: '+when(s.updated),classification+': '+resultText(s),
+  'Mô hình: '+model,'Lát chính: '+(selection[0]+1),'Chỉ dùng cho nghiên cứu. Không thay thế chẩn đoán của bác sĩ.']:codes
  const captions=r?.key==='xgb'?['Ảnh MRI gốc']:['Ảnh MRI gốc','Grad-CAM','Grad-CAM++']
- return <><div className="head actions"><Back to="reports"/><a href={'#reader/'+id} className="sec">Xem ảnh</a><button className="btn" onClick={()=>window.print()}><FileDown/>In / Lưu PDF</button></div>
- <article className="mriReport">
-  <div className="mrTop"><Logo/><div>Mã phiếu <strong>MRI-{id}</strong><br/>Hoàn tất lúc {when(s.updated)}</div></div>
+ const group=(i:number)=><div className="reportSlice" key={i}>
+  {s.total>1&&<div className="sliceLine"><b>Lát {i+1}/{s.total}</b>{weights&&<span>Attention · {percent(weights[i])}</span>}</div>}
+  <div className="mrImages">{captions.map((title,col)=><figure key={title}><Photo s={s} col={col} idx={i}/><figcaption>{title}</figcaption></figure>)}</div>
+ </div>
+ return <article className="mriReport">
+  <div className="mrTop"><Logo/><div>Mã phiếu <strong>MRI-{id}</strong><br/>{draft?'BẢN NHÁP · CHƯA HOÀN TẤT':'Hoàn tất lúc '+when(s.updated)}</div></div>
   <h2>Phiếu kết quả phân tích MRI não</h2>
   <div className="mrDetails">
    <dl>{[
@@ -183,17 +268,23 @@ function Sheet(){
     ['Giới tính',p.sex],['Năm sinh',p.year],
     ['Bác sĩ đọc kết quả',p.reviewer],['Thời gian tiếp nhận',when(s.created)]
    ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'Chưa ghi nhận'}</dd></div>)}</dl>
-   <figure className="mrQR"><QRCodeSVG value={summary} level="M" marginSize={4} size={184} title="Quét để đọc kết quả tóm tắt"/><figcaption>Quét QR xem tóm tắt</figcaption></figure>
+   {mode!=='off'&&<figure className={'mrQR '+mode}><QRCodeSVG value={summary.join('\n')} level="M" marginSize={4} size={184} title="Mã QR ngoại tuyến"/><figcaption>{mode==='summary'?'Quét QR xem tóm tắt':'Mã hồ sơ và mã phiếu'}</figcaption></figure>}
   </div>
   <h3>Kỹ thuật phân tích</h3>
   <div>Phân tích ảnh cộng hưởng từ (MRI) não bằng <strong>{model}</strong>. {r?'OASIS-1 · Fold '+r.fold+' · '+s.total+' lát cắt.':'Ảnh mẫu #'+ids[s.sample]+' · Phân loại 4 mức độ.'}</div>
   {r?.screening&&<div>Đã qua bộ lọc đầu vào · {r.screening.count}/{s.total} ảnh · {r.screening.method}</div>}
   <h3>Kết quả phân tích</h3>
   <div className="mrFinding"><div>{classification} <strong>{resultText(s)}</strong></div>{r&&<span>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</span>}</div>
-  <div className="mrImages">{captions.map((title,col)=><figure key={title}><Photo s={s} col={col}/><figcaption>{title}{r&&s.total>1?' · Lát 1':''}</figcaption></figure>)}</div>
-  <h3>Nhận xét của bác sĩ</h3><div className="mrNote">{s.note}</div>
+  {group(selection[0])}
+  {selection.length>1&&<small>Phụ lục kèm theo {selection.length-1} lát cắt bổ sung.</small>}
+  <h3>Nhận xét của bác sĩ</h3><div className="mrNote">{s.note||'Chưa có nhận xét.'}</div>
   <div className="mrEnd"><div>Phiếu dùng cho nghiên cứu. Kết quả AI không thay thế chẩn đoán của bác sĩ.</div><div>Bác sĩ đọc kết quả<strong>{p.reviewer}</strong></div></div>
- </article></>
+  {[1,3].filter(start=>start<selection.length).map(start=><div className="mrAppendix" key={start}>
+    <div className="mrTop"><b>PHỤ LỤC ẢNH MRI · {(start+1)/2}</b><div>BN-{s.patient} · <strong>MRI-{id}</strong><br/>{draft?'BẢN NHÁP':model}</div></div>
+    {selection.slice(start,start+2).map(group)}
+    <small>{weights?'Attention biểu thị trọng số của lát cắt trong mô hình. ':''}{captions.length>1?'Bản đồ nhiệt minh họa vùng ảnh hưởng đến dự đoán, không xác định tổn thương.':'Ảnh MRI gốc · Mô hình không hỗ trợ bản đồ nhiệt.'}</small>
+  </div>)}
+ </article>
 }
 function Admin(){
  const {d,dialogSet}=ctx(),s=d.settings

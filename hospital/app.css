@@ -21,7 +21,7 @@ input.search[type=search]{max-width:310px;padding:10px}.check{display:flex;align
 .mrTop,.mrEnd,.mrFinding{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .mrTop,.mrEnd{font-size:13px;color:#476174}
 .mrTop{border-bottom:2px solid #167975;padding-bottom:14px}
-.mrTop .hospitalLogo{width:215px;max-width:49%;height:auto}
+.mrTop .hospitalLogo{margin:0;width:215px;max-width:49%;height:auto}
 .mrTop>div,.mrEnd>div:last-child{text-align:right}
 .mrTop strong,.mrEnd strong{font-size:16px;color:#163c53}
 .mriReport h2{font-size:22px;line-height:1.3;font-weight:750;text-transform:uppercase;text-align:center;margin:20px 0 14px}
@@ -31,6 +31,11 @@ input.search[type=search]{max-width:310px;padding:10px}.check{display:flex;align
 .mrDetails dd{font-weight:650;font-size:16px;margin:2px 0 0}
 .mriReport figure{margin:0;text-align:center}
 .mrQR svg{width:184px;height:184px;display:block;margin:auto}
+.mrQR.summary svg{width:240px;height:240px;max-width:100%}
+.mrDetails dl{min-width:0}
+.sliceChoice .link{display:block;font-size:12px;margin:10px auto 0}
+.mriReport .mrNote{word-break:break-word}
+@media screen and (max-width:800px){.mrDetails{grid-template-columns:minmax(0,1fr)}}
 .mriReport h3{font-size:15px;font-weight:750;color:#086963;border-bottom:1px solid #c8dedf;padding-bottom:5px;margin:17px 0 8px;break-after:avoid}
 .mrFinding{flex-wrap:wrap;gap:5px 12px}
 .mrFinding strong{display:block;font-size:17px}
@@ -53,9 +58,81 @@ input.search[type=search]{max-width:310px;padding:10px}.check{display:flex;align
 @media print{
  @page{size:A4;margin:13mm}
  #view:has(.mriReport),#view:has(.mriReport) .stack{display:block;padding:0;margin:0}
+ body:has(.mriReport) main{display:block;min-height:0;margin:0;padding:0;background:#fff}
  article.mriReport{padding:0;border:0;break-inside:auto;font-size:10pt}
  .mrImages img,.mrImages svg.scan{height:39mm}
  .mrQR svg{width:45mm;height:45mm}
  .mrDetails dd{font-size:11pt}
  .mrTop,.mrDetails,.mrFinding{break-inside:avoid}
+}
+/* MRI reading station */
+.monitor,.findings,.station>*{min-width:0}
+.station{align-items:start}
+.mapTools,.mriSwitch,.sliceNav,.sliceLine,.chosen,.reportActions label{display:flex;align-items:center;gap:8px}
+.mapTools,.sliceLine{justify-content:space-between;flex-wrap:wrap}
+.mapTools{margin-top:16px}
+.mapTools select,.reportActions select{width:auto;max-width:100%;font-size:13px}
+.mriSwitch{background:#081623;border-radius:10px;padding:4px;gap:2px}
+.mriSwitch button,.sliceNav button,.chosen button{font-size:13px;padding:7px 10px;border-radius:7px;color:#c0d6e5}
+.mriSwitch button[aria-pressed=true],.chosen button[aria-pressed=true],.sliceNav button:not(:disabled):hover{background:#18494f;color:#86fff0}
+.monitor .panes{margin:12px 0}
+.pan .wipeHandle{position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:ew-resize;margin:0;padding:0;touch-action:pan-y}
+.pan:focus-within .wipeMark{outline:2px solid #2ec9b6}
+.wipeMark{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 3px #000;pointer-events:none}
+.wipeMark:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border:2px solid #fff;background:#107e78;color:white;border-radius:50%;width:32px;line-height:28px;text-align:center}
+.sliceNav{margin:16px 0;font-size:13px}
+.sliceNav input{min-width:30px;width:0;flex:1;accent-color:#36cbbf}
+.sliceNav button{background:#1c3042;font-size:17px}
+.station button:disabled{opacity:.48;cursor:default}
+.sliceLine{font-size:13px}
+.monitor .sliceLine span,.sliceLine button.link,.chosen span,.chosen button:nth-child(2){color:#60e1d1}
+.sliceChart,.sliceChoice{margin:14px 0;padding:14px;background:#091724;border:1px solid #20394a;border-radius:12px}
+.bars{height:70px;display:flex;align-items:stretch;margin:12px 0 4px;overflow-x:auto;gap:1px}
+.bars button{flex:1;min-width:5px;display:flex;align-items:flex-end;justify-content:center}
+.bars button span{display:block;max-width:40px;width:100%;background:#407582;border-radius:3px 3px 0 0}
+.bars button[aria-pressed=true] span,.bars button:hover span{background:#62edcf}
+.peakRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:6px;margin:10px 0}
+.peakRow button{display:block;text-align:center;min-width:0;border:1px solid #274256;border-radius:9px;overflow:hidden;padding-bottom:6px;font-size:12px}
+.peakRow button[aria-pressed=true]{border-color:#62edcf;background:#154248}
+.peakRow img{width:100%;height:64px;object-fit:contain;background:black;margin-bottom:4px}
+.peakRow span{display:block;color:#87dfd4}
+.chosen{margin:6px 0;gap:4px;font-size:12px}
+.chosen button:first-child{margin-right:auto}
+.chosen button:last-child:not(:first-child){font-size:16px}
+.sliceChoice .sec{margin-top:7px;font-size:13px}
+.findings .link{color:#7be6db}
+.reportActions{flex-wrap:wrap}
+.qrWarning{background:#fff5dc;padding:12px;border-radius:9px;color:#774808}
+.dark article.mriReport{background:#fff;color:#153449}
+.mriReport h2,.mriReport b,.mriReport strong,.mriReport dd{color:#163c53}
+.mriReport .mrTop b{font-size:16px}
+.mriReport small{color:#486677}
+.reportSlice{break-inside:avoid;margin:10px 0}
+.reportSlice .mrImages{margin-top:6px}
+.mrAppendix{border-top:1px dashed #c6d9df;margin-top:26px;padding-top:26px;break-before:page}
+.mrAppendix .reportSlice{margin:26px 0}
+.mrNote{overflow-wrap:anywhere}
+@media screen and (max-width:650px){
+ .station .monitor{padding:10px}
+ .mriSwitch button{padding:7px}
+ .mapTools select{margin:0}
+ .reportActions label{width:100%}
+ .reportActions select{min-width:0;flex:1}
+ .sliceChart{padding:9px}
+ .peakRow{grid-template-columns:repeat(auto-fit,minmax(50px,1fr))}
+ .peakRow button{font-size:10px}
+}
+@media print{
+ .mrAppendix{margin:0;padding:0;border:0}
+ .mrAppendix .mrImages img,.mrAppendix .mrImages svg.scan{height:74mm}
+ .mrAppendix .reportSlice{margin:8mm 0}
+ .mriReport h2{margin:12px 0}
+ .mriReport h3{margin:12px 0 6px}
+ .mrDetails dl{gap:9px}
+ .mrEnd{margin-top:14px;padding-top:10px}
+ .mrQR svg{width:42mm;height:42mm}
+ .mrQR.summary svg{width:54mm;height:54mm}
+ .mrTop{padding-bottom:8px}
+ .mrNote{line-height:1.4}
+ .mrTop,.mrEnd,.mrDetails{break-inside:avoid}
 }

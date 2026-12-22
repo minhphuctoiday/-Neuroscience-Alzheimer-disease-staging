@@ -103,6 +103,7 @@ class Review(BaseModel):
     net:int=Field(ge=0,le=1)
     finish:bool
     version:int
+    slices:list[int]|None=Field(default=None,min_length=1,max_length=5)
 attempts=[]
 @app.post('/api/login')
 def login(form:Credentials,response:Response):
@@ -229,10 +230,17 @@ def image(study:int,idx:int,u=Depends(doctor)):
 def review(id:int,v:Review,u=Depends(doctor)):
     reject(not v.finish or v.note.strip(),'Cần ghi nhận xét trước khi hoàn tất.',400)
     with db() as c:
+        current=c.execute('''select total,snapshot from studies
+            where id=%s and author=%s and version=%s and stage<2 for update''',
+            (id,u['id'],v.version)).fetchone()
+        reject(current,'Ca không thuộc bạn, đã thay đổi hoặc đã hoàn tất. Hãy tải lại trang.',409)
+        chosen=v.slices if v.slices is not None else (current['snapshot'] or {}).get('slices',[0])
+        reject(len(set(chosen))==len(chosen) and all(0<=i<current['total'] for i in chosen),
+               'Lát cắt trên phiếu bị trùng hoặc không thuộc ca này.',422)
         r=c.execute('''update studies s set note=%s,net=%s,stage=%s,version=s.version+1,updated=now(),
-        snapshot=jsonb_build_object('name',p.name,'year',p.year,'sex',p.sex,'reviewer',%s::text)
+        snapshot=jsonb_build_object('name',p.name,'year',p.year,'sex',p.sex,'reviewer',%s::text,'slices',%s::jsonb)
         from patients p where s.patient=p.id and s.id=%s and s.version=%s and s.stage<2 and s.author=%s returning s.id''',
-        (v.note,v.net,2 if v.finish else 1,u['name'],id,v.version,u['id'])).fetchone()
+        (v.note,v.net,2 if v.finish else 1,u['name'],Jsonb(chosen),id,v.version,u['id'])).fetchone()
         reject(r,'Ca không thuộc bạn, đã thay đổi hoặc đã hoàn tất. Hãy tải lại trang.',409)
         log(c,u,'Hoàn tất phiếu' if v.finish else 'Lưu nháp','MRI-'+str(id))
     return True

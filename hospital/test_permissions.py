@@ -46,6 +46,22 @@ class Permissions(unittest.TestCase):
         self.assertEqual(state['studies'],[])
         self.assertEqual(state['counts']['total'],2)
 
+    def test_report_slice_selection(self):
+        with api.db() as c:
+            c.execute('update studies set total=6 where id=1')
+        def submit(slices, version=0, finish=False):
+            api.review(1,api.Review(note='test',net=0,finish=finish,version=version,slices=slices),self.a)
+        for invalid in [[-1],[6],[1,1]]:
+            with self.assertRaises(HTTPException) as caught:
+                submit(invalid)
+            self.assertEqual(caught.exception.status_code,422)
+        submit([4,0,2])
+        self.assertEqual(api.state(self.a)['studies'][0]['snapshot']['slices'],[4,0,2])
+        submit([2,1],1,True)
+        with self.assertRaises(HTTPException):
+            submit([5],2,True)
+        self.assertEqual(api.state(self.a)['studies'][0]['snapshot']['slices'],[2,1])
+
     def test_case_access_and_lock(self):
         with self.assertRaises(HTTPException) as error:
             api.image(1,0,self.b)
