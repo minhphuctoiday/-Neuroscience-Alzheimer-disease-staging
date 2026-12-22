@@ -1,0 +1,225 @@
+from contextlib import asynccontextmanager
+from typing import Literal
+from pathlib import Path
+from hashlib import sha256
+from threading import Lock
+import os,io,logging,secrets,time
+import psycopg
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from fastapi import FastAPI,Response,Request,HTTPException,UploadFile,Form,File,Depends
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from PIL import Image,ImageOps
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from pydantic import BaseModel,Field,ConfigDict
+from launch import connection,runtime
+import inference
+ph=PasswordHasher()
+def db():
+    return psycopg.connect(**connection(),row_factory=dict_row)
+def log(c,u,a,t=''):
+    c.execute('insert into events(actor,action,target) values(%s,%s,%s)',(u['name'],a,str(t)))
+def sync_admin_names(c):
+    # Local code is the sole authority for renaming administrator accounts.
+    if not Path(__file__).with_name("local_admin.py").is_file():
+        return
+    from local_admin import ADMIN_NAMES
+    for uid, name in ADMIN_NAMES.items():
+        if type(uid) is not int or not isinstance(name,str) or not 1 <= len(name.strip()) <= 90:
+            raise ValueError("Invalid ADMIN_NAMES entry in local_admin.py")
+        changed=c.execute("""update users set name=%s
+            where id=%s and role='admin' and name is distinct from %s returning id""",
+            (name.strip(),uid,name.strip())).fetchone()
+        if changed:
+            log(c,{'name':'System'},'Cập nhật tên Admin từ cấu hình',uid)
+
+@asynccontextmanager
+async def lifespan(app):
+    with db() as c:
+        c.execute(Path('schema.sql').read_text(encoding='utf-8-sig'))
+        if not c.execute('select 1 from users limit 1').fetchone():
+            with (runtime/'tai-khoan.txt').open('w',encoding='utf8') as f:
+                for role,name in [('admin','Quản trị viên'),('doctor','Bác sĩ')]:
+                    pw=secrets.token_urlsafe(12)
+                    email=role+'@bv.local'
+                    c.execute('insert into users(name,email,role,password) values(%s,%s,%s,%s)',(name,email,role,ph.hash(pw)))
+                    f.write(email+'    '+pw+'\n')
+            for i,n in enumerate(['Mẫu A','Mẫu B','Mẫu C','Mẫu D','Mẫu E']):
+                p=c.execute('insert into patients(name,year,sex,note) values(%s,%s,%s,%s) returning id',(n,1956+i*3,['Nam','Nữ'][i%2],'Hồ sơ giả lập để thử giao diện')).fetchone()
+                c.execute("insert into studies(patient,author,sample) values(%s,(select id from users where role='doctor'),%s)",(p['id'],i))
+        sync_admin_names(c)
+    yield
+app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
+@app.middleware('http')
+async def local(req:Request,next_call):
+    if req.method!='GET' and req.headers.get('x-bv')!='1':
+        return Response(status_code=403)
+    if int(req.headers.get('content-length') or 0)>100*1024**2:
+        return JSONResponse({'detail':'Tổng dung lượng tối đa 100 MB.'},413)
+    r=await next_call(req)
+    r.headers['Cache-Control']='no-store'
+    r.headers['X-Content-Type-Options']='nosniff'
+    r.headers['X-Frame-Options']='SAMEORIGIN'
+    return r
+def reject(ok,msg='Bạn không có quyền thực hiện thao tác này.',code=403):
+    if not ok: raise HTTPException(code,msg)
+def token(s):return sha256(s.encode()).hexdigest()
+def me(request:Request):
+    with db() as c:
+        u=c.execute("select u.id,u.name,email,role from users u join sessions s on u.id=s.uid where token=%s and expires>now() and active",(token(request.cookies.get('sid','')),)).fetchone()
+    reject(u,'Vui lòng đăng nhập.',401)
+    return u
+def doctor(u=Depends(me)):
+    reject(u['role']=='doctor')
+    return u
+def admin(u=Depends(me)):
+    reject(u['role']=='admin')
+    return u
+class Credentials(BaseModel):
+    email:str=Field(max_length=150)
+    password:str=Field(max_length=128)
+class Account(Credentials):
+    role:Literal['doctor','admin']
+    name:str=Field(min_length=1,max_length=90)
+    active:bool=True
+class Patient(BaseModel):
+    model_config=ConfigDict(str_strip_whitespace=True)
+    name:str=Field(min_length=1,max_length=90)
+    sex:Literal['Nam','Nữ','Khác']
+    year:int=Field(ge=1900,le=time.localtime().tm_year)
+    note:str=Field(max_length=2000,default='')
+class Settings(BaseModel):
+    fold:int=Field(ge=0,le=4)
+    model:str
+    viewpatients:bool
+class Review(BaseModel):
+    note:str=Field(max_length=4000)
+    net:int=Field(ge=0,le=1)
+    finish:bool
+    version:int
+attempts=[]
+@app.post('/api/login')
+def login(form:Credentials,response:Response):
+    now=time.monotonic()
+    attempts[:]=[x for x in attempts if x>now-60]
+    reject(len(attempts)<12,'Thử lại sau một phút.',429)
+    with db() as c:
+        u=c.execute('select * from users where email=%s and active',(form.email.lower().strip(),)).fetchone()
+        try:valid=u and ph.verify(u['password'],form.password)
+        except VerificationError:valid=False
+        if not valid:
+            attempts.append(now)
+            raise HTTPException(401,'Email hoặc mật khẩu không đúng, hoặc tài khoản bị khóa.')
+        sid=secrets.token_urlsafe(36)
+        c.execute('delete from sessions where expires<=now()')
+        c.execute("insert into sessions values(%s,%s,now()+interval '8 hours')",(token(sid),u['id']))
+        log(c,u,'Đăng nhập')
+    response.set_cookie('sid',sid,max_age=28800,httponly=True,samesite='strict')
+    return True
+@app.post('/api/logout')
+def logout(request:Request,response:Response,u=Depends(me)):
+    with db() as c:
+        c.execute('delete from sessions where token=%s',(token(request.cookies['sid']),))
+        log(c,u,'Đăng xuất')
+    response.delete_cookie('sid')
+    return True
+@app.get('/api/state')
+def state(u=Depends(me)):
+    with db() as c:
+        settings=c.execute('select model,fold,viewpatients from settings').fetchone()
+        doc=u['role']=='doctor'
+        st=dict(user=u,settings=settings,patients=[],studies=[],users=[],logs=[])
+        st['counts']=c.execute('select (select count(*) from patients) patients,count(*) total,count(*) filter(where stage<2) pending from studies').fetchone()
+        if doc or settings['viewpatients']:
+            st['patients']=c.execute('select * from patients order by id desc').fetchall()
+        if doc:
+            st['studies']=c.execute('select s.*,u.name as doctor from studies s join users u on u.id=s.author order by s.id desc').fetchall()
+        else:
+            st['users']=c.execute('select id,name,email,role,active from users order by id').fetchall()
+            st['logs']=c.execute('select * from events order by id desc limit 300').fetchall()
+        return st
+@app.post('/api/patients/{id}')
+def patient(id:int,v:Patient,u=Depends(doctor)):
+    with db() as c:
+        sql='update patients set name=%s,year=%s,sex=%s,note=%s where id=%s' if id else 'insert into patients(name,year,sex,note) values(%s,%s,%s,%s)'
+        p=c.execute(sql+' returning id',(v.name,v.year,v.sex,v.note)+((id,) if id else ())).fetchone()
+        reject(p,'Không tìm thấy hồ sơ',404)
+        log(c,u,'Sửa hồ sơ' if id else 'Tạo hồ sơ','BN-'+str(p['id']))
+        return p['id']
+@app.post('/api/accounts/{id}')
+def account(id:int,v:Account,u=Depends(admin)):
+    reject(id!=u['id'],'Không thể tự thay đổi tài khoản quản trị đang dùng.',400)
+    reject((id and not v.password) or len(v.password)>=10,'Mật khẩu cần ít nhất 10 ký tự.',400)
+    with db() as c:
+        email=v.email.strip().lower()
+        reject('@' in email and v.name.strip() and not c.execute('select id from users where email=%s and id<>%s',(email,id)).fetchone(),'Tên/email không hợp lệ hoặc email đã tồn tại.',400)
+        args=(v.name.strip(),email,v.role,v.active,ph.hash(v.password) if v.password else None)
+        if id:
+            old=c.execute('select name,role from users where id=%s for update',(id,)).fetchone()
+            reject(old,'Không tìm thấy tài khoản.',404)
+            if old['role']=='admin' or v.role=='admin':
+                reject(v.name.strip()==old['name'],'Tên Admin chỉ được thay đổi trong local_admin.py.')
+            c.execute('update users set name=%s,email=%s,role=%s,active=%s,password=coalesce(%s,password) where id=%s',args+(id,))
+            c.execute('delete from sessions where uid=%s',(id,))
+        else:c.execute('insert into users(name,email,role,active,password) values(%s,%s,%s,%s,%s)',args)
+        log(c,u,('Sửa tài khoản' if v.active else 'Khóa tài khoản') if id else 'Thêm tài khoản',email)
+    return True
+@app.post('/api/settings')
+def settings(v:Settings,u=Depends(admin)):
+    reject(v.model in inference.ARCH,'Mô hình không hợp lệ',400)
+    with db() as c:
+        c.execute('update settings set model=%s,fold=%s,viewpatients=%s',(v.model,v.fold,v.viewpatients))
+        log(c,u,'Cập nhật cấu hình',f'{v.model} · fold {v.fold} · xem hồ sơ {v.viewpatients}')
+    return True
+busy=Lock()
+@app.post('/api/studies')
+def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Form('attn_mil'),fold:int=Form(0),files:list[UploadFile]=File(default=[]),u=Depends(doctor)):
+    reject(model in inference.ARCH and 0<=fold<=4 and net in (0,1),'Chọn lại mô hình.',400)
+    reject((0<=sample<8 and not files) or (sample==-1 and 0<len(files)<=128),'Chọn 1–128 ảnh hoặc một mẫu.',400)
+    with db() as c:
+        reject(c.execute('select id from patients where id=%s',(patient,)).fetchone(),'Không tìm thấy hồ sơ',404)
+    raw=[];maps=[];result=None
+    if files:
+        reject(busy.acquire(False),'Hệ thống đang xử lý một ca khác. Hãy thử lại sau.',409)
+        try:
+            pixels=0
+            for file in files:
+                try:
+                    with Image.open(file.file,formats=('PNG','JPEG')) as img:
+                        pixels+=img.width*img.height
+                        reject(min(img.size)>=32 and max(img.size)<=2048 and pixels<=24000000,'Ảnh cần mỗi chiều 32–2048 px và tổng tối đa 24 triệu pixel.',400)
+                        raw.append(inference.png(ImageOps.exif_transpose(img).convert('L')))
+                except (OSError,ValueError,Image.DecompressionBombError):
+                    raise HTTPException(400,'Ảnh không hợp lệ, chỉ nhận PNG và JPEG.')
+            try:result,maps=inference.analyze(raw,model,fold)
+            except Exception:
+                logging.exception('Inference failed')
+                raise HTTPException(503,'Không thể chạy mô hình. Kiểm tra cấu hình, tệp trọng số và nhật ký máy chủ.')
+        finally:busy.release()
+    with db() as c:
+        s=c.execute('insert into studies(patient,author,sample,net,total,result) values(%s,%s,%s,%s,%s,%s) returning id',(patient,u['id'],sample,net,len(raw) or 1,Jsonb(result) if result else None)).fetchone()['id']
+        if raw:c.cursor().executemany('insert into images values(%s,%s,%s)',[(s,i,b) for i,b in enumerate(raw+maps)])
+        log(c,u,'Phân tích '+model if raw else 'Mở mẫu 4 mức','MRI-'+str(s))
+        return s
+@app.get('/api/images/{study}/{idx}')
+def image(study:int,idx:int,u=Depends(doctor)):
+    with db() as c:
+        r=c.execute('select content from images where study=%s and idx=%s',(study,idx)).fetchone()
+        reject(r,'Không tìm thấy ảnh',404)
+        return Response(bytes(r['content']),media_type='image/png')
+@app.post('/api/reviews/{id}')
+def review(id:int,v:Review,u=Depends(doctor)):
+    reject(not v.finish or v.note.strip(),'Cần ghi nhận xét trước khi hoàn tất.',400)
+    with db() as c:
+        r=c.execute('''update studies s set note=%s,net=%s,stage=%s,version=s.version+1,updated=now(),
+        snapshot=jsonb_build_object('name',p.name,'year',p.year,'sex',p.sex,'reviewer',%s::text)
+        from patients p where s.patient=p.id and s.id=%s and s.version=%s and s.stage<2 returning s.id''',
+        (v.note,v.net,2 if v.finish else 1,u['name'],id,v.version)).fetchone()
+        reject(r,'Ca đã thay đổi hoặc đã hoàn tất. Hãy tải lại trang.',409)
+        log(c,u,'Hoàn tất phiếu' if v.finish else 'Lưu nháp','MRI-'+str(id))
+    return True
+app.mount('/',StaticFiles(directory='dist',html=True),name='ui')

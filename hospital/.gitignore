@@ -1,0 +1,12 @@
+private/
+.venv/
+dist/
+node_modules/
+__pycache__/
+*.log
+*.pid
+local-artifacts/
+.env
+.env.*
+
+/local_admin.py

@@ -1,0 +1,181 @@
+import React,{useState as use,useEffect,createContext,useContext} from 'react'
+import {createRoot} from 'react-dom/client'
+import {LayoutGrid,Users,ScanLine,History,FileText,Database,Brain,ChartColumn,Layers,ShieldCheck,LogOut,Activity,Menu,Plus,Maximize,Clock,Check,ArrowLeft,FileDown,UploadCloud,ArrowRight,CalendarDays,Lock,BookOpen,ChevronRight} from 'lucide-react'
+import records from './samples.js'
+import data from './data.js'
+import './style.css'
+import './studio.css'
+import './app.css'
+
+const titles={desk:'Tổng quan',patients:'Bệnh nhân',create:'Phân tích MRI',history:'Lịch sử đọc phim',reports:'Báo cáo',reader:'Phòng đọc MRI',sheet:'Phiếu kết quả',profile:'Hồ sơ bệnh nhân',admin:'Tổng quan',users:'Tài khoản',models:'Quản lý mô hình',access:'Phân quyền',logs:'Nhật ký hệ thống',oasis:'Ca mẫu OASIS-1',xai:'Thư viện XAI',research:'Hiệu suất mô hình'}
+const icons={desk:LayoutGrid,patients:Users,create:ScanLine,history:History,reports:FileText,admin:LayoutGrid,users:Users,models:Layers,access:ShieldCheck,logs:Clock,oasis:Activity,xai:Brain,research:ChartColumn}
+const names={attn_mil:'Attention MIL',mean_mil:'Mean MIL',attention_ms:'AttentionMS-Net',xgb:'ResNet50 + XGB'}
+const ids=[122,383,557,546,44,38,93,89],levels=['Không sa sút','Rất nhẹ','Nhẹ','Trung bình'],pred=[[0,1,1,1,2,1,3,3],[0,2,1,2,2,2,3,3]],nets=['ResNet50','VGG16']
+const fmt=(n:number)=>n.toLocaleString('vi-VN',{maximumSignificantDigits:4})
+const when=t=>new Date(t).toLocaleString('vi-VN',{hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit',year:'numeric'})
+const roleTitle=u=>u.role==='admin'?'Quản trị viên':'Bác sĩ'
+const sign=(p)=>p.name.split(/\s+/).slice(-2).map(x=>x[0]).join('').toUpperCase()
+const C=createContext<any>(null),ctx=()=>useContext(C)
+function Tag({s}){return <span className={'tag '+['amber','blue','green'][s]}>{['Chờ đọc','Bản nháp','Hoàn tất'][s]}</span>}
+function Who({p}){return <span className="who"><span className={'av a'+p.id%5}>{sign(p)}</span><span><b>{p.name}</b><small>BN-{p.id}</small></span></span>}
+const Logo=()=> <img className="hospitalLogo" src="/logo.png" alt="Bệnh viện Đại học Quốc gia"/>
+const Back=({to})=><a className="link" href={'#'+to}><ArrowLeft/>{titles[to]}</a>
+const Note=({children})=><div className="hint">{children}</div>
+const Table=({cols,rows})=><div className="scroll"><table><thead><tr>{cols.map((h,i)=><th key={i}>{h}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={i}>{r.map((v,j)=><td key={j}>{v}</td>)}</tr>)}</tbody></table>{!rows.length&&<p className="p-5 text-center">Chưa có dữ liệu phù hợp.</p>}</div>
+function Photo({s,col=0,idx=0}){
+ if(s.result)return <img src={'/api/images/'+s.id+'/'+(s.total*col+idx)} alt="Ảnh MRI"/>
+ const x=[11,278,545,812,1080][col?col+2*s.net:0],y=[86,369,653,936,1220,1503,1787,2070][s.sample]
+ return <svg className="scan" viewBox={x+' '+y+' 243 243'} overflow="hidden"><image href="/grid.png" width="1333" height="2325"/></svg>
+}
+const ViewImg=({s,idx=0})=><div className="miniFilm"><Photo s={s} idx={idx}/>{s.result?.key!=='xgb'&&<Photo s={s} idx={idx} col={1}/>}</div>
+async function api(path,body?:any){
+ const res=await fetch('/api/'+path,{method:body?'POST':'GET',headers:{'X-BV':'1',...(body instanceof FormData?{}:{'Content-Type':'application/json'})},body:body instanceof FormData?body:JSON.stringify(body)})
+ if(!res.ok){let msg=(await res.json().catch(()=>({}))).detail;throw new Error(typeof msg==='string'?msg:'Không thể xử lý. Kiểm tra dữ liệu và kết nối máy chủ.')}
+ return res.json()
+}
+function App(){
+ const [d,set]=use<any>(),[hash,route]=use(location.hash),[error,err]=use(''),[busy,wait]=use(false),[menu,show]=use(false),[dialog,dialogSet]=use<any>(null)
+ useEffect(()=>{api('state').then(set).catch(e=>{set(null);if(e.message!=='Vui lòng đăng nhập.')err(e.message)})
+ const nav=()=>{route(location.hash);show(false);err('');dialogSet(null);scrollTo(0,0)}
+ window.addEventListener('hashchange',nav);return()=>window.removeEventListener('hashchange',nav)},[])
+ async function send(path,body,after?:any){
+ if(busy)return;wait(true);err('')
+ try{const x=await api(path,body)
+ if(path==='logout'){set(null);location.hash='';return}
+ set(await api('state'));dialogSet(null);if(after)after(x)
+ }catch(e){if(e.message==='Vui lòng đăng nhập.')set(null);err(e.message)}finally{wait(false)}
+ }
+ const [key,num]=hash.slice(1).split('/'),admin=d?.user.role==='admin',main=admin?['admin','users','models','access','logs',...(d.settings.viewpatients?['patients']:[])]:['desk','patients','create','history','reports'],more=['oasis','xai','research']
+ const active=[...main,...more,...(!admin?['reader','profile','sheet']:[])].includes(key)?key:main[0]
+ useEffect(()=>{document.body.className=(active==='reader'&&d?'dark ':'')+(menu?'open ':'')+(!d?'login':'')},[active,menu,d])
+ const navItems=all=>all.map(k=>{const I=icons[k];return <a key={k} href={'#'+k} onClick={()=>show(false)} className={'nav '+(k===active?'on':'')}><I/>{titles[k]}</a>})
+ const page={desk:Desk,admin:Admin,patients:Patients,profile:Profile,create:Create,history:Queue,reports:Queue,reader:Reader,sheet:Sheet,oasis:Oasis,xai:Research,research:Research,users:Accounts,models:Models,logs:Logs,access:Access}[active]
+ const Page=page,u=d?.user
+ return <C.Provider value={{d,active,id:Number(num),send,dialogSet,err,busy,admin}}>
+ {d===undefined?<div className="p-10">Đang kết nối…</div>:!d?<main><article className="auth"><Logo/><div><h2>Đăng nhập hệ thống MRI</h2><p>Chẩn đoán hình ảnh · Môi trường nghiên cứu</p></div>
+ <form onSubmit={e=>{e.preventDefault();send('login',Object.fromEntries(new FormData(e.currentTarget)),()=>location.hash='')}}><label>Email<input name="email" type="email" required autoComplete="username" placeholder="Email tài khoản"/></label><label>Mật khẩu<input name="password" type="password" required autoComplete="current-password"/></label><button className="btn" disabled={busy}><Lock/>Đăng nhập</button></form><small>Chỉ sử dụng dữ liệu đã loại bỏ thông tin nhận dạng.</small></article></main>:
+ <><div className="shade" onClick={()=>show(false)}/><aside id="side"><Logo/><nav><label>{admin?'Quản trị':'Không gian bác sĩ'}</label>{navItems(main)}<label>Nghiên cứu</label>{navItems(more)}</nav><div className="spacer"/>
+ <button className="nav" onClick={()=>{show(false);dialogSet(<Help/>)}}><BookOpen/>Hướng dẫn</button><div className="identity flex"><span className="av">{sign(u)}</span><div><b>{u.name}</b><br/><small>{roleTitle(u)}</small></div><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></div></aside>
+ <main><header><button id="menu" aria-label="Menu" className="icon" onClick={()=>show(true)}><Menu/></button><h1>{titles[active]}</h1><span className="tag green hideSmall">Localhost</span><button className="icon hideSmall" title="Toàn màn hình" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Maximize/></button><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></header>
+ <div id="view"><div className="stack"><Page key={hash}/></div><div className="bottom">Bệnh viện Đại học Quốc gia · Bản nghiên cứu trên localhost · Không sử dụng để chẩn đoán</div></div></main></>}
+ {dialog&&d&&<div className="veil"><article className="pop"><button type="button" className="exit" aria-label="Đóng" onClick={()=>dialogSet(null)}>×</button>{dialog}</article></div>}
+ {busy&&<div className="veil"><article>Đang xử lý…</article></div>}{error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
+}
+function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. Mô hình dự đoán hai nhóm theo ngưỡng của fold đã chọn.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Ghi chú và lưu nháp trước khi đổi màn hình. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
+function Cards({items}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}><div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}
+function Desk(){
+ const {d,dialogSet}=ctx(),c=d.counts,s=d.studies.find(v=>v.stage<2)||d.studies[0]
+ return <><div className="hero welcome"><div className="intro"><div className="eyebrow"><CalendarDays/>{new Date().toLocaleDateString('vi-VN',{dateStyle:'full'})}</div><h2>Xin chào, bác sĩ {d.user.name.split(' ').pop()}</h2><p>Có <b>{c.pending} ca MRI</b> cần xem lại hoặc hoàn tất báo cáo.</p>
+ <div className="flex wrap"><a href="#create" className="btn"><Plus/>Phân tích MRI</a><button className="sec" onClick={()=>dialogSet(<PatientForm/>)}><Users/>Thêm bệnh nhân</button></div></div></div>
+ <Cards items={[[Users,'Bệnh nhân',c.patients,'Tổng số hồ sơ'],[ScanLine,'Ca MRI',c.total,'Đã tiếp nhận'],[Clock,'Cần xử lý',c.pending,'Chờ đọc hoặc bản nháp'],[Check,'Đã hoàn tất',c.total-c.pending,'Báo cáo có thể in']]}/>
+ <div className="dash"><article><div className="head"><h2>Ca MRI gần đây</h2><a href="#history" className="link">Xem tất cả <ArrowRight/></a></div><StudyTable list={d.studies.slice(0,5)}/></article>
+ {s&&<article className="featured"><div className="head"><h2>{s.stage===2?'Vừa hoàn tất':'Tiếp tục đọc phim'}</h2><Tag s={s.stage}/></div><Who p={d.patients.find(p=>p.id===s.patient)}/><ViewImg s={s}/><div className="caption">{s.result?names[s.result.key]:'Ảnh mẫu · MRI gốc và Grad-CAM'}</div><a href={'#reader/'+s.id} className="wide sec"><ScanLine/>Mở phòng đọc</a></article>}</div></>
+}
+function StudyTable({list}){
+ const {d}=ctx()
+ return <Table cols={['Bệnh nhân','Tiếp nhận','Trạng thái','']} rows={list.map(s=>{const href='#'+(s.stage===2?'sheet':'reader')+'/'+s.id;return [<a href={href}><Who p={d.patients.find(p=>p.id===s.patient)}/></a>,<><b>MRI-{s.id}</b><small className="block">{when(s.created)}</small></>,<Tag s={s.stage}/>,<a href={href} aria-label="Mở ca"><ChevronRight/></a>]})}/>
+}
+function Queue(){
+ const {active,d}=ctx(),[q,Q]=use(''),[filter,F]=use(active==='reports'?'2':'')
+ return <article><div className="head"><input className="search" placeholder="Tên bệnh nhân hoặc mã ca" value={q} onChange={e=>Q(e.target.value)}/>{active!=='reports'&&<select value={filter} onChange={e=>F(e.target.value)}><option value="">Tất cả</option><option value="0">Chờ đọc</option><option value="1">Bản nháp</option><option value="2">Hoàn tất</option></select>}</div>
+ <StudyTable list={d.studies.filter(s=>(filter===''||s.stage==filter)&&('MRI-'+s.id+' '+d.patients.find(a=>a.id===s.patient)?.name).toLowerCase().includes(q.toLowerCase()))}/></article>
+}
+function PatientForm({p=null}:any){
+ const {send}=ctx()
+ return <form onSubmit={e=>{e.preventDefault();send('patients/'+(p?.id||0),Object.fromEntries(new FormData(e.currentTarget)),n=>location.hash='profile/'+n)}}><h2>{p?'Sửa hồ sơ':'Thêm bệnh nhân'}</h2><small>Dùng mã giả danh, không nhập thông tin nhận dạng thật.</small><label>Tên hiển thị<input name="name" required maxLength={90} defaultValue={p?.name}/></label><label>Năm sinh<input name="year" required min={1900} max={new Date().getFullYear()} type="number" defaultValue={p?.year}/></label><label>Giới tính<select name="sex" defaultValue={p?.sex}><option>Nam</option><option>Nữ</option><option>Khác</option></select></label><label>Ghi chú<textarea name="note" maxLength={2000} defaultValue={p?.note}/></label><button className="btn">Lưu hồ sơ</button></form>
+}
+function Patients(){
+ const {d,dialogSet,admin}=ctx(),[q,Q]=use('')
+ return <article><div className="head"><input className="search" type="search" placeholder="Tìm theo tên hoặc mã hồ sơ" value={q} onChange={e=>Q(e.target.value)}/>{!admin&&<button className="btn" onClick={()=>dialogSet(<PatientForm/>)}><Plus/>Thêm bệnh nhân</button>}</div>
+ <Table cols={['Hồ sơ','Giới tính','Năm sinh','']} rows={d.patients.filter(p=>('BN-'+p.id+' '+p.name).toLowerCase().includes(q.toLowerCase())).map(p=>[<Who p={p}/>,p.sex,p.year,admin?'Chỉ xem':<a className="link" href={'#profile/'+p.id}>Xem hồ sơ <ChevronRight/></a>])}/></article>
+}
+function Profile(){
+ const {d,id,dialogSet}=ctx(),p=d.patients.find(p=>p.id===id)
+ if(!p)return <Back to="patients"/>
+ return <><Back to="patients"/><article><div className="head"><Who p={p}/><div className="flex wrap"><button className="sec" onClick={()=>dialogSet(<PatientForm p={p}/>)}>Chỉnh sửa</button><a className="btn" href={'#create/'+id}>Phân tích MRI</a></div></div><p>{p.sex} · {p.year}</p><p>{p.note}</p></article><article><h2>Lịch sử MRI</h2><StudyTable list={d.studies.filter(s=>s.patient===id)}/></article></>
+}
+function ModelsInput({m,M,f,F}){return <div className="flex wrap"><select aria-label="Mô hình" value={m} onChange={e=>M(e.target.value)}>{Object.keys(names).map(k=><option key={k} value={k}>{names[k]}</option>)}</select><select aria-label="Fold" value={f} onChange={e=>F(+e.target.value)}>{[0,1,2,3,4].map(i=><option key={i} value={i}>Fold {i}</option>)}</select></div>}
+function Create(){
+ const {d,id,send,err}=ctx(),[pid,P]=use(id||d.patients[0]?.id),[files,set]=use<File[]>([]),[sample,S]=use(2),[net,N]=use(0),[m,M]=use(d.settings.model),[f,F]=use(d.settings.fold),[src,preview]=use('')
+ useEffect(()=>{if(files.length){const url=URL.createObjectURL(files[0]);preview(url);return()=>URL.revokeObjectURL(url)}},[files])
+ function choose(list){const a=Array.from<File>(list);if(!a.length)return;if(a.length>128||a.reduce((n,x)=>n+x.size,0)>99*1024**2||a.some(x=>!['image/jpeg','image/png'].includes(x.type)))return err('Chọn tối đa 128 tệp JPG hoặc PNG, tổng dưới 99 MB.');set(a)}
+ function submit(){const form=new FormData();form.set('patient',pid);form.set('net',String(net));form.set('model',m);form.set('fold',String(f));form.set('sample',files.length?'-1':String(sample));files.forEach(x=>form.append('files',x));send('studies',form,n=>location.hash='reader/'+n)}
+ return <><article><div className="flex wrap"><h2>1. Chọn hồ sơ</h2><select aria-label="Bệnh nhân" value={pid} onChange={e=>P(+e.target.value)}>{d.patients.map(p=><option key={p.id} value={p.id}>BN-{p.id} · {p.name}</option>)}</select><a className="link" href="#patients">Quản lý hồ sơ</a></div></article>
+ <div className="two"><article><h2>2. Chuẩn bị ảnh MRI</h2><p className="my-3">Chọn các lát cắt cùng một lần chụp đã loại bỏ thông tin nhận dạng. Ảnh và kết quả được lưu trong PostgreSQL trên máy.</p>
+ <label className="upload cursor-pointer" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();choose(e.dataTransfer.files)}}><UploadCloud/><b>Chọn hoặc thả ảnh MRI vào đây</b><small>PNG, JPG · 1–128 lát cắt · tổng dưới 99 MB</small><input type="file" hidden multiple accept="image/png,image/jpeg" onChange={e=>{choose(e.target.files);e.target.value=''}}/></label>
+ <h3 className="section">Hoặc mở ca mẫu 4 mức</h3><div className="thumbs set">{ids.map((n,i)=><button className={!files.length&&sample===i?'pick':''} key={i} onClick={()=>{S(i);set([])}}><Photo s={{sample:i}}/>#{n}</button>)}</div></article>
+ <article><h2>3. Kiểm tra đầu vào</h2><div className="casepic my-4">{files.length?<img src={src} alt="Ảnh đầu tiên"/>:<Photo s={{sample}}/>}</div>
+ {files.length?<><ModelsInput {...{m,M,f,F}}/><p className="my-3">{files.length} lát cắt · OASIS-1, hai nhóm. {m==='xgb'?'XGBoost không có Grad-CAM.':'Tạo Grad-CAM và Grad-CAM++ trên CPU.'}</p></>:<><select value={net} onChange={e=>N(+e.target.value)}>{nets.map((n,i)=><option key={n} value={i}>{n}</option>)}</select><p className="my-3">Ảnh mẫu #{ids[sample]} · Kết quả có sẵn từ thí nghiệm ngoài OASIS-1. Chỉ ghép với hồ sơ giả lập.</p></>}
+ <button className="btn wide" onClick={submit}><ScanLine/>{files.length?'Chạy phân tích AI':'Mở phòng đọc mẫu'}</button></article></div>
+ <Note>App chưa kiểm tra ảnh đầu vào có phải MRI não hay không. Một lát cắt đơn lẻ không tương đương một ca đầy đủ trong nghiên cứu.</Note></>
+}
+const resultText=s=>s.result?(s.result.positive?'Nhóm có sa sút trí tuệ':'Nhóm không sa sút trí tuệ'):levels[pred[s.net][s.sample]]
+function Reader(){
+ const {d,id,send}=ctx(),v=d.studies.find(s=>s.id===id),[net,N]=use(v?.net),[note,T]=use(v?.note||''),[idx,I]=use(0),[zoom,Z]=use(100),[light,L]=use(100),[opacity,O]=use(100),[col,B]=use(1)
+ if(!v)return <Back to="history"/>
+ const s={...v,net},r=s.result,cam=r?.key!=='xgb',done=s.stage===2
+ const save=finish=>send('reviews/'+id,{net,note,finish,version:v.version},()=>location.hash=finish?'sheet/'+id:'history')
+ const slider=(t,n,set,min=0,max=100)=><label>{t}<input type="range" min={min} max={max} value={n} onChange={e=>set(+e.target.value)}/>{n}%</label>
+ const pane=overlay=><div className="pane"><div className="canvas"><div className="pan relative" style={{width:zoom+'%',filter:'brightness('+light+'%)'}}><Photo s={s} idx={idx}/>{overlay&&<div className="absolute inset-0" style={{opacity:opacity/100}}><Photo s={s} idx={idx} col={col}/></div>}</div></div><p>{overlay?(col===1?'Grad-CAM':'Grad-CAM++'):'MRI gốc'}</p></div>
+ return <><div className="head patientHead"><Back to="history"/><Who p={d.patients.find(p=>p.id===s.patient)}/>MRI-{id}<Tag s={s.stage}/>{done&&<a className="btn" href={'#sheet/'+id}>Xem phiếu</a>}</div>
+ <div className="station"><article className="monitor"><div className="tools">{slider('Thu phóng',zoom,Z,60,260)}{slider('Độ sáng',light,L,40,180)}<button className="link" onClick={()=>{Z(100);L(100);O(100)}}>Đặt lại</button></div>
+ <div className={'panes '+(!cam?'single':'')}>{pane(false)}{cam&&pane(true)}</div>
+ <div className="tools">{cam&&<><select value={col} onChange={e=>B(+e.target.value)}><option value={1}>Grad-CAM</option><option value={2}>Grad-CAM++</option></select>{slider('Độ đậm',opacity,O)}</>}</div>
+ {r&&<div className="flex wrap my-4"><b>Lát {idx+1}/{s.total}</b><input type="range" min={0} max={s.total-1} value={idx} onChange={e=>I(+e.target.value)}/>{r.attention&&<span>Attention · {fmt(r.attention[idx])}</span>}</div>}
+ <small>{cam?'Màu nóng ước lượng vùng ảnh hưởng đến mô hình, không định vị tổn thương.':'Không có Grad-CAM cho mô hình XGBoost.'}</small></article>
+ <article className="findings"><div className="head"><h2>Kết quả AI</h2>{!r&&<select value={net} disabled={done} onChange={e=>N(+e.target.value)}>{nets.map((n,i)=><option key={i} value={i}>{n}</option>)}</select>}</div>
+ <small>{r?names[r.key]+' · OASIS-1 · Fold '+r.fold:'Ảnh mẫu 4 mức ngoài OASIS-1'}</small><h2 className="reading">{resultText(s)}</h2>
+ {r?<><p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p><p className="my-3">Kết quả nhị phân cho cả bộ ảnh, không xác định giai đoạn Alzheimer.</p></>:<><div className="levels">{levels.map((l,i)=><span key={i} className={l===resultText(s)?'lit':''}>{l}</span>)}</div><p>Nhãn gốc · {levels[Math.floor(s.sample/2)]}</p><p>{nets[1-net]} · {levels[pred[1-net][s.sample]]}</p></>}
+ <label className="noteLabel">Nhận xét của bác sĩ<textarea value={note} readOnly={done} maxLength={4000} placeholder="Ghi nhận xét và lưu trước khi rời trang…" onChange={e=>T(e.target.value)}/></label>
+ {!done&&<div className="flex wrap"><button className="sec" onClick={()=>save(false)}>Lưu nháp</button><button className="btn" onClick={()=>{if(confirm('Hoàn tất và khóa phiếu kết quả?'))save(true)}}>Hoàn tất</button></div>}</article></div></>
+}
+function Sheet(){
+ const {d,id}=ctx(),s=d.studies.find(s=>s.id===id)
+ if(s?.stage!==2)return <Back to="reports"/>
+ const p=s.snapshot,r=s.result
+ return <><div className="head actions"><Back to="reports"/><a href={'#reader/'+id} className="sec">Xem ảnh</a><button className="btn" onClick={()=>window.print()}><FileDown/>In / Lưu PDF</button></div>
+ <article className="paper"><Logo/><h2>Phiếu kết quả nghiên cứu · MRI-{id}</h2><p>{when(s.updated)} · Bác sĩ {p.reviewer}</p><hr/><h3>BN-{s.patient} · {p.name} · {p.year} · {p.sex}</h3>
+ <p>{r?names[r.key]+' · OASIS-1, fold '+r.fold+' · '+s.total+' lát cắt':nets[s.net]+' · Ảnh mẫu 4 mức #'+ids[s.sample]}</p><h2>{resultText(s)}</h2>
+ {r&&<p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p>}<ViewImg s={s}/><small>Ảnh đầu tiên {r?.key!=='xgb'?'và Grad-CAM':''}</small><hr/><h3>Nhận xét</h3><p className="textnote">{s.note}</p><hr/><small>Chỉ dùng cho nghiên cứu. Không phải kết luận chẩn đoán.</small></article></>
+}
+function Admin(){
+ const {d,dialogSet}=ctx(),s=d.settings
+ return <><div className="hero welcome"><div className="intro"><div className="eyebrow"><ShieldCheck/> QUẢN TRỊ</div><h2>Hệ thống phân tích MRI</h2><p>Quản lý tài khoản, phân quyền và cấu hình mô hình.</p><div className="flex wrap"><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}><Plus/>Thêm tài khoản</button><a className="sec" href="#models">Quản lý mô hình</a></div></div></div>
+ <Cards items={[[Users,'Tài khoản',d.users.length,d.users.filter(u=>u.active).length+' đang bật'],[Database,'Hồ sơ',d.counts.patients,'PostgreSQL'],[ScanLine,'Ca MRI',d.counts.total,d.counts.pending+' ca chưa hoàn tất'],[Layers,'Mô hình MRI',4,'20 bộ trọng số']]}/>
+ <div className="dash"><article><div className="head"><h2>Gần đây</h2><a href="#logs" className="link">Xem nhật ký</a></div><LogList list={d.logs.slice(0,6)}/></article>
+ <article><h2>Cấu hình hiện tại</h2><div className="result">Mô hình mặc định<strong>{names[s.model]}</strong>Fold {s.fold}</div><p>Admin xem danh sách bệnh nhân · {s.viewpatients?'Bật':'Tắt'}</p><div className="footrow"><a className="link" href="#access">Phân quyền <ArrowRight/></a></div></article></div></>
+}
+function AccountForm({u=null}:any){
+ const {send}=ctx()
+ return <form onSubmit={e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.currentTarget));send('accounts/'+(u?.id||0),{...v,active:v.active==='on'})}}><h2>{u?'Sửa tài khoản':'Tạo tài khoản'}</h2>
+ <label>Họ tên<input name="name" required readOnly={u?.role==='admin'} defaultValue={u?.name}/></label><label>Email<input name="email" type="email" required defaultValue={u?.email}/></label><label>Vai trò<select name="role" defaultValue={u?.role}><option value="doctor">Bác sĩ</option><option value="admin">Admin</option></select></label>
+ <label>Mật khẩu {u?'· Để trống nếu giữ nguyên':''}<input name="password" type="password" minLength={10} maxLength={128} required={!u} placeholder="Ít nhất 10 ký tự" autoComplete="new-password"/></label><label className="check"><input type="checkbox" name="active" defaultChecked={u?.active??true}/>Cho phép đăng nhập</label><button className="btn">Lưu tài khoản</button></form>
+}
+function Accounts(){
+ const {d,dialogSet}=ctx(),[q,Q]=use('')
+ return <article><div className="head"><input className="search" type="search" placeholder="Tên hoặc email" value={q} onChange={e=>Q(e.target.value)}/><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}>Tạo tài khoản</button></div><p className="mb-4">Chỉ Admin có thể sửa tên bác sĩ. Để đổi tên Admin, sửa hospital/local_admin.py theo ID tài khoản và khởi động lại máy chủ.</p><Table cols={['ID','Tên','Email','Quyền','Trạng thái','']} rows={d.users.filter(u=>(u.name+' '+u.email).toLowerCase().includes(q.toLowerCase())).map(u=>[u.id,u.name,u.email,roleTitle(u),<span className={'tag '+(u.active?'green':'amber')}>{u.active?'Đang bật':'Đã khóa'}</span>,u.id===d.user.id?'Bạn · ID '+u.id:<button className="link" onClick={()=>dialogSet(<AccountForm u={u}/>)}>Chỉnh sửa</button>])}/></article>
+}
+function Access(){
+ const {d,send}=ctx(),s=d.settings
+ return <article><h2 className="mb-4">Quyền theo vai trò</h2><Table cols={['Chức năng','Bác sĩ','Admin']} rows={[[ 'Xem danh sách bệnh nhân','Có',<button className="sec" onClick={()=>send('settings',{...s,viewpatients:!s.viewpatients})}>{s.viewpatients?'Đang bật · Tắt':'Đang tắt · Bật'}</button>],['Sửa hồ sơ, đọc phim, lập phiếu','Có','Không'],['Xem nghiên cứu','Có','Có'],['Quản lý tài khoản, cấu hình và nhật ký','Không','Có']]}/></article>
+}
+function Models(){
+ const {d,send}=ctx(),[m,M]=use(d.settings.model),[f,F]=use(d.settings.fold)
+ return <><article><div className="head"><h2>Cấu hình mặc định</h2><ModelsInput {...{m,M,f,F}}/><button className="btn" onClick={()=>send('settings',{...d.settings,model:m,fold:f})}>Lưu cấu hình</button></div>
+ <p>Hiện tại · {names[d.settings.model]} · Fold {d.settings.fold}</p>
+ <Table cols={['Mô hình','Định dạng','Độ chính xác kiểm thử','ROC-AUC','Ngưỡng']} rows={Object.keys(names).map(k=>{const t=data[k].folds[f].test;return [names[k],k==='xgb'?'.ubj':'.pt',fmt(100*t.accuracy)+'%',fmt(t.roc_auc),fmt(t.threshold)]})}/></article><Note>Cấu hình áp dụng cho lần nhập ảnh mới. Mỗi fold có ngưỡng riêng, lấy từ tập xác thực.</Note></>
+}
+const LogList=({list})=><Table cols={['Thời gian','Người dùng','Thao tác','Đối tượng']} rows={list.map(v=>[when(v.created),v.actor,v.action,v.target])}/>
+function Logs(){
+ const {d}=ctx(),[q,Q]=use('')
+ return <article><div className="head"><h2>300 sự kiện gần nhất</h2><input type="search" className="search" placeholder="Tìm hoạt động" onChange={e=>Q(e.target.value)}/></div><LogList list={d.logs.filter(v=>(v.actor+' '+v.action+' '+v.target).toLowerCase().includes(q.toLowerCase()))}/></article>
+}
+function Oasis(){
+ const {d}=ctx(),[j,J]=use(0),s=records[j],k=d.settings.model,r=s.scores[k]
+ return <><article><div className="head"><h2>OASIS-1 · Kết quả kiểm thử</h2><select value={j} onChange={e=>J(+e.target.value)}>{records.map((c,i)=><option key={i} value={i}>Ca mẫu {i+1} · fold {c.fold}</option>)}</select></div>
+ <div className="result">{names[k]}<strong>{r[2]?'Có sa sút trí tuệ':'Không sa sút trí tuệ'}</strong>{s.label===r[2]?'Trùng nhãn tham chiếu':s.label?'Âm tính giả':'Dương tính giả'}</div>
+ <Table cols={['Mô hình','Điểm','Ngưỡng','Kết quả']} rows={Object.keys(names).map(n=>[names[n],fmt(s.scores[n][0]),fmt(s.scores[n][1]),s.scores[n][2]?'Dương':'Âm'])}/></article>
+ <article><h2>Phát hiện theo mức độ gốc</h2><p>Số ca được nhận diện dương tính theo từng nhóm trên 225 người.</p><Table cols={['Mô hình','Rất nhẹ','Nhẹ','Trung bình']} rows={Object.keys(names).map((n,i)=>[names[n],[43,46,31,38][i]+' / 58',[20,21,13,18][i]+' / 21','2 / 2'])}/></article><Note>Điểm trên không phải xác suất mắc Alzheimer. Đây là dự đoán hai nhóm từ dữ liệu đã lưu, khác với thí nghiệm 4 mức.</Note></>
+}
+function Research(){const {active}=ctx();return <iframe title="Nghiên cứu" src={'/reports.html#'+(active==='xai'?'mri':'research')}/>}
+createRoot(document.getElementById('root')!).render(<App/>)

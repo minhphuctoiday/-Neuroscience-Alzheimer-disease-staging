@@ -19,3 +19,8 @@ outputs/
 *.ubj
 *.safetensors
 *.onnx
+
+# Local Kaggle artifacts and unredacted MRI scans
+/result2.zip
+/demo_mri/
+/demo_mri.zip

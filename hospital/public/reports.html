@@ -1,0 +1,10 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="studio.css"><title>Kết quả thực nghiệm</title><style>body{margin:0}#view{padding:0}.flex{margin-bottom:14px;justify-content:space-between}.hero{display:none} @media print{body>.flex{display:none}}</style>
+<body><div class="flex" id="tools"></div><div id="view"></div><dialog id="modal"></dialog>
+<svg style="position:absolute;width:0;height:0"><defs><image id="scans" href="/grid.png" width="1333" height="2325"/></defs></svg>
+<script src="data.js"></script><script src="research.js"></script><script>
+const tabs={research,compare,cv,train,age,source,past,mri}
+function load(){current=Object.hasOwn(tabs,location.hash.slice(1))?location.hash.slice(1):'research';render();scrollTo(0,0)}
+function render(){if(current==='train'&&model==='age')model='attn_mil';
+$('tools').innerHTML=pick('Mục báo cáo',Object.fromEntries(Object.keys(tabs).map(k=>[k,k==='research'?'Tổng quan':pages[k][1]])),current,'location.hash=this.value')+'<button class="btn" onclick="exportData()">Xuất dữ liệu</button>'
+$('view').innerHTML='<div class="stack">'+tabs[current]()+'</div>'}
+load()</script></body></html>

@@ -1,0 +1,18 @@
+@import "tailwindcss/utilities" source(none);
+@source "./main.tsx";
+.hospitalLogo{display:block;width:100%;max-width:215px;padding:6px;background:white;border-radius:10px;margin:14px auto 6px}
+.auth .hospitalLogo,.paper .hospitalLogo{max-width:275px;margin:0 auto 14px}
+button svg,a svg,.tile svg,.eyebrow svg{width:18px;height:18px;flex-shrink:0;stroke-width:1.85}
+.tile svg{width:22px;height:22px}.nav svg{width:19px;height:19px}
+.t0{background:#dff5f1;color:#00887c}.t1{background:#e3efff;color:#3578de}.t2{background:#fff1db;color:#da8025}
+.veil{position:fixed;inset:0;z-index:20;background:#0b253973;display:grid;place-items:center;padding:16px}
+.pop{position:relative;width:min(470px,100%);max-height:90vh;overflow:auto;color:#16354a}.pop p{margin-top:15px}.exit{position:absolute;right:16px;top:10px;font-size:25px;color:#55738a}
+.error{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:50;background:#94362e;color:white;padding:14px 22px;border-radius:10px}
+iframe{width:100%;height:calc(100vh - 118px);border:0}
+input.search[type=search]{max-width:310px;padding:10px}.check{display:flex;align-items:center}.check input[type=checkbox]{width:auto}
+.dark .tag.green{background:#124738;color:#79eed2}.dark .hospitalLogo{max-width:190px}.dark .veil article{background:#123345;color:white}
+.casepic svg{max-height:260px}.pan svg,.pan img{height:auto}.pan img{object-fit:contain}.absolute.inset-0{position:absolute;inset:0}.relative{position:relative}.pan{position:relative}.pan .scan{max-height:none}
+.single .pan img{max-height:none}.paper .miniFilm svg{max-height:180px}.scroll td:first-child{white-space:normal}.reader .scan{max-height:none}
+.hero .intro{position:relative;z-index:2}.miniFilm .scan{max-height:160px}.hero:after{pointer-events:none}
+@media(max-width:680px){.hero:after{opacity:.23}.hero h2{font-size:21px}.head{flex-wrap:wrap}.dash .scroll small{max-width:82px;white-space:normal}}
+@media print{#side,#menu,.actions,.bottom,header{display:none!important}main{margin:0!important}}
