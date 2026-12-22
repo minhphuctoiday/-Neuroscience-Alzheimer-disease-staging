@@ -49,6 +49,41 @@ class Screening(unittest.TestCase):
             self.assertEqual(caught.exception.status_code,503)
             model.assert_not_called()
 
+    def test_duplicate_changed_name_or_encoding(self):
+        original = SAMPLE.read_bytes()
+        with Image.open(SAMPLE) as im:
+            converted = inference.png(im.convert('L'))
+            buf = io.BytesIO()
+            im.save(buf, format='JPEG', quality=95)
+        for duplicate in [original, converted, buf.getvalue()]:
+            with self.assertRaisesRegex(validator.Rejected, 'trùng'):
+                validator.validate([original, duplicate])
+
+    def test_mixed_and_blurred(self):
+        from PIL import ImageFilter
+        paths = sorted((ROOT.parent/'demo_mri').glob('OAS1_*/*_100.jpg'))
+        self.assertEqual(len(paths), 3)
+        raw = [p.read_bytes() for p in paths]
+        with self.assertRaisesRegex(validator.Rejected, 'mã chuỗi'):
+            validator.validate(raw, [p.name for p in paths])
+        with self.assertRaisesRegex(validator.Rejected, 'ngoài nhóm'):
+            validator.validate(raw)
+        with Image.open(SAMPLE) as im:
+            blur = inference.png(im.filter(ImageFilter.GaussianBlur(6)))
+            other_size = inference.png(im.resize((180,180)))
+        with self.assertRaisesRegex(validator.Rejected, 'quá mờ'):
+            validator.validate([blur])
+        with self.assertRaisesRegex(validator.Rejected, 'kích thước'):
+            validator.validate([raw[0],other_size])
+
+    def test_duplicate_blocks_entire_request(self):
+        with patch.object(inference, 'analyze') as model:
+            with self.assertRaises(HTTPException) as caught:
+                submit(SAMPLE.read_bytes(), SAMPLE.read_bytes())
+            self.assertEqual(caught.exception.status_code, 422)
+            self.assertEqual(self.db.call_count, 1)
+            model.assert_not_called()
+
     def test_demo(self):
         for folder in sorted((ROOT.parent/'demo_mri').glob('OAS1_*')):
             data = [p.read_bytes() for p in sorted(folder.glob('*.jpg'))]

@@ -1,0 +1,64 @@
+"""Integration tests using temporary tables on the local PostgreSQL service."""
+from contextlib import contextmanager
+from pathlib import Path
+from unittest.mock import patch
+import unittest
+from fastapi import HTTPException
+import api
+
+
+class Permissions(unittest.TestCase):
+    def setUp(self):
+        connection = api.db()
+        self.addCleanup(connection.close)
+        self.addCleanup(connection.rollback)
+        # Session-local tables shadow the app tables. No fixture writes in public.
+        connection.execute("SET LOCAL search_path TO pg_temp")
+        sql = Path(api.__file__).with_name('schema.sql').read_text(encoding='utf-8-sig')
+        connection.execute(sql.replace('create table if not exists', 'create temporary table'))
+        connection.execute("""insert into users(id,name,email,role,password)
+            values(1,'A','a@test','doctor','fake'),(2,'B','b@test','doctor','fake'),
+                  (3,'C','c@test','admin','fake');
+            insert into patients(id,name,note) values(1,'Example','private');
+            insert into studies(id,patient,author) values(1,1,1),(2,1,2);
+            insert into images(study,idx,content) values(1,0,'sample');""")
+
+        @contextmanager
+        def fake_db():
+            yield connection
+
+        db = patch.object(api,'db',fake_db)
+        db.start()
+        self.addCleanup(db.stop)
+        self.a = dict(id=1,role='doctor',name='A')
+        self.b = dict(id=2,role='doctor',name='B')
+        self.admin = dict(id=3,role='admin',name='C')
+
+    def test_state_and_admin_fields(self):
+        for doctor in [self.a,self.b]:
+            state = api.state(doctor)
+            self.assertEqual(state['counts']['total'],1)
+            self.assertEqual([s['author'] for s in state['studies']], [doctor['id']])
+        self.assertEqual(api.state(self.admin)['patients'],[])
+        api.settings(api.Settings(model='attn_mil',fold=0,viewpatients=True),self.admin)
+        state = api.state(self.admin)
+        self.assertEqual(set(state['patients'][0]),{'id','name','sex','year'})
+        self.assertEqual(state['studies'],[])
+        self.assertEqual(state['counts']['total'],2)
+
+    def test_case_access_and_lock(self):
+        with self.assertRaises(HTTPException) as error:
+            api.image(1,0,self.b)
+        self.assertEqual(error.exception.status_code,404)
+        self.assertEqual(api.image(1,0,self.a).body,b'sample')
+        for finish in [False, True]:
+            review = api.Review(note='test', net=0, finish=finish, version=int(finish))
+            with self.assertRaises(HTTPException):
+                api.review(1,review,self.b)
+            self.assertTrue(api.review(1,review,self.a))
+        with self.assertRaises(HTTPException):
+            api.review(1,api.Review(note='change',net=0,finish=False,version=2),self.a)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

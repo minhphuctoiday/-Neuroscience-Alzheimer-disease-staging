@@ -135,12 +135,15 @@ def state(u=Depends(me)):
         settings=c.execute('select model,fold,viewpatients from settings').fetchone()
         doc=u['role']=='doctor'
         st=dict(user=u,settings=settings,patients=[],studies=[],users=[],logs=[])
-        st['counts']=c.execute('select (select count(*) from patients) patients,count(*) total,count(*) filter(where stage<2) pending from studies').fetchone()
-        if doc or settings['viewpatients']:
-            st['patients']=c.execute('select * from patients order by id desc').fetchall()
+        st['counts']=c.execute('''select (select count(*) from patients) patients,
+            count(*) total, count(*) filter(where stage<2) pending
+            from studies where %s or author=%s''', (not doc,u['id'])).fetchone()
         if doc:
-            st['studies']=c.execute('select s.*,u.name as doctor from studies s join users u on u.id=s.author order by s.id desc').fetchall()
+            st['patients']=c.execute('select * from patients order by id desc').fetchall()
+            st['studies']=c.execute('select s.*,u.name as doctor from studies s join users u on u.id=s.author where s.author=%s order by s.id desc',(u['id'],)).fetchall()
         else:
+            if settings['viewpatients']:
+                st['patients']=c.execute('select id,name,sex,year from patients order by id desc').fetchall()
             st['users']=c.execute('select id,name,email,role,active from users order by id').fetchall()
             st['logs']=c.execute('select * from events order by id desc limit 300').fetchall()
         return st
@@ -189,16 +192,16 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
         reject(busy.acquire(False),'Hệ thống đang xử lý một ca khác. Hãy thử lại sau.',409)
         try:
             pixels=0
-            for file in files:
+            for position,file in enumerate(files,1):
                 try:
                     with Image.open(file.file,formats=('PNG','JPEG')) as img:
                         pixels+=img.width*img.height
                         reject(min(img.size)>=32 and max(img.size)<=2048 and pixels<=24000000,'Ảnh cần mỗi chiều 32–2048 px và tổng tối đa 24 triệu pixel.',400)
                         raw.append(inference.png(ImageOps.exif_transpose(img).convert('L')))
                 except (OSError,ValueError,Image.DecompressionBombError):
-                    raise HTTPException(400,'Ảnh không hợp lệ, chỉ nhận PNG và JPEG.')
+                    raise HTTPException(400,f'Ảnh số {position} không hợp lệ, chỉ nhận PNG và JPEG.')
             try:
-                screening = mri_validator.validate(raw)
+                screening = mri_validator.validate(raw, [file.filename for file in files])
             except mri_validator.Rejected as exc:
                 raise HTTPException(422, str(exc)) from exc
             except Exception as exc:
@@ -219,7 +222,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
 @app.get('/api/images/{study}/{idx}')
 def image(study:int,idx:int,u=Depends(doctor)):
     with db() as c:
-        r=c.execute('select content from images where study=%s and idx=%s',(study,idx)).fetchone()
+        r=c.execute('select i.content from images i join studies s on s.id=i.study where i.study=%s and i.idx=%s and s.author=%s',(study,idx,u['id'])).fetchone()
         reject(r,'Không tìm thấy ảnh',404)
         return Response(bytes(r['content']),media_type='image/png')
 @app.post('/api/reviews/{id}')
@@ -228,9 +231,9 @@ def review(id:int,v:Review,u=Depends(doctor)):
     with db() as c:
         r=c.execute('''update studies s set note=%s,net=%s,stage=%s,version=s.version+1,updated=now(),
         snapshot=jsonb_build_object('name',p.name,'year',p.year,'sex',p.sex,'reviewer',%s::text)
-        from patients p where s.patient=p.id and s.id=%s and s.version=%s and s.stage<2 returning s.id''',
-        (v.note,v.net,2 if v.finish else 1,u['name'],id,v.version)).fetchone()
-        reject(r,'Ca đã thay đổi hoặc đã hoàn tất. Hãy tải lại trang.',409)
+        from patients p where s.patient=p.id and s.id=%s and s.version=%s and s.stage<2 and s.author=%s returning s.id''',
+        (v.note,v.net,2 if v.finish else 1,u['name'],id,v.version,u['id'])).fetchone()
+        reject(r,'Ca không thuộc bạn, đã thay đổi hoặc đã hoàn tất. Hãy tải lại trang.',409)
         log(c,u,'Hoàn tất phiếu' if v.finish else 'Lưu nháp','MRI-'+str(id))
     return True
 app.mount('/',StaticFiles(directory='dist',html=True),name='ui')

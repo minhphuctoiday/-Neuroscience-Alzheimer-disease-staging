@@ -48,7 +48,15 @@ Lần đầu dùng XGBoost trên máy mới, torchvision cần tải trọng s�
 
 ## Sàng lọc MRI não trước khi phân tích
 
-Mỗi ảnh tải lên phải qua bộ lọc trong `mri_validator.py`. OpenCV kiểm tra độ lệch chuẩn mức xám (tối thiểu 5) và dải mức xám (tối thiểu 20). Ảnh được đệm vuông, đổi về 224×224, lặp kênh xám và chuẩn hóa ImageNet. MobileNetV3-Small đóng băng trích xuất 576 đặc trưng, chuẩn hóa L2 rồi phân loại bằng hồi quy logistic. Điểm quyết định là giá trị của hàm tuyến tính, không phải xác suất bệnh. Ngưỡng được chọn trên tập validation để tối đa hóa trung bình độ nhạy và độ đặc hiệu.
+Mỗi ảnh tải lên phải qua bộ lọc trong `mri_validator.py`. OpenCV kiểm tra độ lệch chuẩn mức xám (tối thiểu 5) và dải mức xám (tối thiểu 20). Ảnh được đệm vuông, đổi về 224×224, lặp kênh xám và chuẩn hóa ImageNet. MobileNetV3-Small đóng băng trích xuất 576 đặc trưng, chuẩn hóa L2 rồi phân loại bằng hồi quy logistic. Điểm quyết định là giá trị của hàm tuyến tính, không phải xác suất bệnh. Phiên bản v2 tăng trọng số CT đầu lên 4 lần trong hàm mất mát. Ngưỡng là trung điểm giữa điểm cao nhất của nhóm âm và điểm dương gần nhất phía trên trên tập validation.
+
+Chọn các lát liên tiếp cùng chiều và cùng kích thước. Bộ lọc kiểm tra mã chuỗi nếu tên tệp theo mẫu OASIS, SHA-256 của pixel xám, độ nét bằng phương sai Laplacian chia cho phương sai ảnh (ngưỡng thử nghiệm 0,012) và tương quan ảnh thu nhỏ 64×64. Tương quan trên 0,9995 bị coi là gần trùng. Các lát phải tạo thành một nhóm liên thông với ngưỡng 0,85, không yêu cầu thứ tự tải lên. Đây là quy tắc thử nghiệm trên dữ liệu demo, có thể loại nhầm lát cách xa, khác góc hoặc quá giống nhau và bỏ sót ảnh trộn tương đồng. Không dùng kết quả này để xác nhận danh tính.
+
+### Quyền và bản tạm
+
+Danh sách bệnh nhân và thông tin hồ sơ do các bác sĩ dùng chung. Ca MRI, ảnh, báo cáo và số liệu ca chỉ hiển thị cho bác sĩ tạo ca. Khi bật xem danh sách, Admin nhận mã, tên, năm sinh và giới tính, không nhận ghi chú hoặc ảnh. Admin vẫn xem tổng số ca.
+
+Thay đổi chưa lưu trong phòng đọc được giữ trong bộ nhớ của tab theo mã ca. Đóng tab, tải lại trang, đăng xuất hoặc hết phiên có thể xóa bản tạm. Dùng **Lưu nháp** để ghi vào PostgreSQL. Đổi bệnh nhân hoặc chọn tệp không hợp lệ sẽ xóa lựa chọn ảnh trước đó.
 
 API dừng cả ca nếu có một ảnh không đạt (422) hoặc bộ lọc không hoạt động (503). Không lưu ca bị từ chối. Ca đạt có trường `result.screening` lưu phương pháp, phiên bản, số ảnh, điểm thấp nhất và ngưỡng. Các mẫu 4 mức dùng kết quả tính sẵn, không qua bước này. Không tự xác minh được danh tính bệnh nhân, chuỗi xung, cùng lần chụp, chất lượng lâm sàng hay sự phù hợp với OASIS. Bác sĩ vẫn cần kiểm tra đầu vào.
 
@@ -64,13 +72,15 @@ API dừng cả ca nếu có một ảnh không đạt (422) hoặc bộ lọc k
 
 Khởi động lại API sau khi thay trọng số. Bài kiểm thử tích hợp cần cả dữ liệu trên, result2.zip và cấu hình pipeline. Script đầu tải khoảng 200 MB, yêu cầu máy chủ hỗ trợ HTTP Range và phiên bản ZIP đúng kích thước. Nguồn là [Medical Modality Dataset của PrateekShetty2552](https://huggingface.co/datasets/PrateekShetty2552/Medical-Modality-Dataset) và [Imagenette 160 px](https://github.com/fastai/imagenette). Script huấn luyện dùng [MobileNetV3-Small của torchvision](https://docs.pytorch.org/vision/stable/models/generated/torchvision.models.mobilenet_v3_small.html) với trọng số ImageNet. Xem điều kiện sử dụng của từng nguồn trước khi phân phối lại.
 
-### Kết quả thử nghiệm cục bộ v1
+### Kết quả thử nghiệm cục bộ v2
 
-Loại 16 ảnh trùng chính xác. Huấn luyện 1.310 ảnh, chọn ngưỡng 0,15583 trên 478 ảnh validation, kiểm thử trên 478 ảnh riêng. Ba ca OASIS được chia theo người, lần lượt 0003, 0028, 0034. Dữ liệu công khai còn lại chia theo ảnh trong từng nhóm do thiếu mã người bệnh. Có thể còn ảnh tương tự hoặc cùng bệnh nhân giữa các tập. Đặc trưng nguồn dữ liệu cũng có thể ảnh hưởng kết quả.
+Loại 16 ảnh trùng chính xác. Huấn luyện 1.310 ảnh, chọn ngưỡng −0,34665 trên 478 ảnh validation, kiểm thử trên 478 ảnh riêng. Ba ca OASIS được chia theo người, lần lượt 0003, 0028, 0034. Dữ liệu công khai còn lại chia theo ảnh trong từng nhóm do thiếu mã người bệnh. Có thể còn ảnh tương tự hoặc cùng bệnh nhân giữa các tập. Đặc trưng nguồn dữ liệu cũng có thể ảnh hưởng kết quả.
 
 | Nhãn thật trên tập kiểm thử | Cho qua | Từ chối |
 | --- | ---: | ---: |
 | MRI não | 237 | 1 |
 | Nhóm khác | 1 | 239 |
 
-Một CT đầu lọt qua. Đây là kết quả phân loại từng ảnh trong tập thử nghiệm của bộ lọc, không dùng làm ước tính độ chính xác chẩn đoán hay hiệu quả trên cả ca. Chi tiết trong `local-artifacts/mri_validator.json`.
+Cả 40 ảnh CT đầu đều bị chặn, còn một CT ngực lọt qua. Đã đánh giá lại trên cùng tập kiểm thử của v1 sau khi điều chỉnh mô hình, cần tập độc lập để xác minh khả năng tổng quát. Đây là kết quả phân loại từng ảnh trong tập thử nghiệm của bộ lọc, không dùng làm ước tính độ chính xác chẩn đoán hay hiệu quả trên cả ca. Chi tiết trong `local-artifacts/mri_validator.json`.
+
+Khi PostgreSQL cục bộ đang chạy, kiểm thử quyền theo ca bằng `.\.venv\Scripts\python.exe -m unittest -v test_permissions test_mri_validator`. Bài thử quyền dùng bảng tạm và rollback. Với app đã build, Edge và Playwright có sẵn trong Node, chạy `node check_screening.cjs` để thử giao diện với API giả lập.

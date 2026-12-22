@@ -10,7 +10,7 @@ import numpy as np
 import torch
 from PIL import Image, ImageOps
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import confusion_matrix, roc_curve
+from sklearn.metrics import confusion_matrix
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / 'hospital'
@@ -72,16 +72,17 @@ def main():
     y = np.isin(group, ['MRI_Brain','OASIS'])
     train, val, test = (split==s for s in range(3))
     head = LogisticRegression(C=20, class_weight='balanced', max_iter=1000)
-    head.fit(x[train], y[train])
+    # Prioritize head CT, which can resemble brain MRI.
+    head.fit(x[train], y[train], sample_weight=np.where(group[train]=='CT_Head', 4., 1.))
     coef, bias = head.coef_[0].astype('float32'), float(head.intercept_[0])
     scores = x @ coef + bias
-    # Choose the midpoint of the best balanced-accuracy interval using validation only.
-    fpr, tpr, cuts = roc_curve(y[val], scores[val], drop_intermediate=False)
-    cut = cuts[np.argmax(tpr-fpr)]
-    threshold = float((cut + scores[val & (scores < cut)].max())/2)
+    # Select on validation only. Split the gap above the strongest negative.
+    negative_max = scores[val & ~y].max()
+    next_positive = scores[val & y & (scores > negative_max)].min()
+    threshold = float((negative_max + next_positive) / 2)
     if not np.isfinite(threshold):
         raise ValueError('Validation did not separate classes')
-    profile = 'mobilenet-v3-small-v1'
+    profile = 'mobilenet-v3-small-v2'
     report = dict(profile=profile, threshold=threshold, skipped=dict(skipped),
                   train=dict(Counter(group[train])))
     for name, mask in [('validation', val), ('test', test)]:
@@ -90,6 +91,8 @@ def main():
         report[name] = dict(tp=tp, tn=tn, fp=fp, fn=fn,
             sensitivity=tp/(tp+fn), specificity=tn/(tn+fp),
             errors=dict(Counter(group[mask & (pred!=y)])), counts=dict(Counter(group[mask])))
+    if (scores[group=='OASIS'] < threshold).any():
+        print('Warning: some OASIS slices were rejected')
     tmp = WEIGHTS.with_suffix('.tmp')
     torch.save(dict(version=1, features=net.state_dict(), coef=torch.from_numpy(coef),
                     bias=bias, threshold=threshold, profile=profile), tmp)
