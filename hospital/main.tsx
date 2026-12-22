@@ -153,7 +153,7 @@ function AccountForm({u=null}:any){
 }
 function Accounts(){
  const {d,dialogSet}=ctx(),[q,Q]=use('')
- return <article><div className="head"><input className="search" type="search" placeholder="Tên hoặc email" value={q} onChange={e=>Q(e.target.value)}/><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}>Tạo tài khoản</button></div><p className="mb-4">Chỉ Admin có thể sửa tên bác sĩ. Để đổi tên Admin, sửa hospital/local_admin.py theo ID tài khoản và khởi động lại máy chủ.</p><Table cols={['ID','Tên','Email','Quyền','Trạng thái','']} rows={d.users.filter(u=>(u.name+' '+u.email).toLowerCase().includes(q.toLowerCase())).map(u=>[u.id,u.name,u.email,roleTitle(u),<span className={'tag '+(u.active?'green':'amber')}>{u.active?'Đang bật':'Đã khóa'}</span>,u.id===d.user.id?'Bạn · ID '+u.id:<button className="link" onClick={()=>dialogSet(<AccountForm u={u}/>)}>Chỉnh sửa</button>])}/></article>
+ return <article><div className="head"><input className="search" type="search" placeholder="Tên hoặc email" value={q} onChange={e=>Q(e.target.value)}/><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}>Tạo tài khoản</button></div><p className="mb-4">Chỉ Admin có thể sửa tên bác sĩ. Để đổi tên Admin chính (ID 1), sửa ADMIN_NAME trong hospital/api.py và khởi động lại máy chủ.</p><Table cols={['ID','Tên','Email','Quyền','Trạng thái','']} rows={d.users.filter(u=>(u.name+' '+u.email).toLowerCase().includes(q.toLowerCase())).map(u=>[u.id,u.name,u.email,roleTitle(u),<span className={'tag '+(u.active?'green':'amber')}>{u.active?'Đang bật':'Đã khóa'}</span>,u.id===d.user.id?'Bạn · ID '+u.id:<button className="link" onClick={()=>dialogSet(<AccountForm u={u}/>)}>Chỉnh sửa</button>])}/></article>
 }
 function Access(){
  const {d,send}=ctx(),s=d.settings

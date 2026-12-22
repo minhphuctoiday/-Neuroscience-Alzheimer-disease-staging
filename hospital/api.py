@@ -17,24 +17,25 @@ from argon2.exceptions import VerificationError
 from pydantic import BaseModel,Field,ConfigDict
 from launch import connection,runtime
 import inference
+# Only the primary admin is renamed on startup. Other accounts keep their names.
+ADMIN_NAME = "Lưu Văn Hùng"
+
 ph=PasswordHasher()
 def db():
     return psycopg.connect(**connection(),row_factory=dict_row)
 def log(c,u,a,t=''):
     c.execute('insert into events(actor,action,target) values(%s,%s,%s)',(u['name'],a,str(t)))
-def sync_admin_names(c):
-    # Local code is the sole authority for renaming administrator accounts.
-    if not Path(__file__).with_name("local_admin.py").is_file():
-        return
-    from local_admin import ADMIN_NAMES
-    for uid, name in ADMIN_NAMES.items():
-        if type(uid) is not int or not isinstance(name,str) or not 1 <= len(name.strip()) <= 90:
-            raise ValueError("Invalid ADMIN_NAMES entry in local_admin.py")
-        changed=c.execute("""update users set name=%s
-            where id=%s and role='admin' and name is distinct from %s returning id""",
-            (name.strip(),uid,name.strip())).fetchone()
-        if changed:
-            log(c,{'name':'System'},'Cập nhật tên Admin từ cấu hình',uid)
+def sync_admin_name(c):
+    name = ADMIN_NAME.strip()
+    if not 1 <= len(name) <= 90:
+        raise ValueError("ADMIN_NAME must contain 1 to 90 characters")
+    changed = c.execute(
+        """update users set name=%s
+           where id=1 and role='admin' and name is distinct from %s returning id""",
+        (name, name),
+    ).fetchone()
+    if changed:
+        log(c, {'name': 'System'}, 'Cập nhật tên Admin từ api.py', changed['id'])
 
 @asynccontextmanager
 async def lifespan(app):
@@ -42,7 +43,7 @@ async def lifespan(app):
         c.execute(Path('schema.sql').read_text(encoding='utf-8-sig'))
         if not c.execute('select 1 from users limit 1').fetchone():
             with (runtime/'tai-khoan.txt').open('w',encoding='utf8') as f:
-                for role,name in [('admin','Quản trị viên'),('doctor','Bác sĩ')]:
+                for role,name in [('admin',ADMIN_NAME.strip()),('doctor','Bác sĩ')]:
                     pw=secrets.token_urlsafe(12)
                     email=role+'@bv.local'
                     c.execute('insert into users(name,email,role,password) values(%s,%s,%s,%s)',(name,email,role,ph.hash(pw)))
@@ -50,7 +51,7 @@ async def lifespan(app):
             for i,n in enumerate(['Mẫu A','Mẫu B','Mẫu C','Mẫu D','Mẫu E']):
                 p=c.execute('insert into patients(name,year,sex,note) values(%s,%s,%s,%s) returning id',(n,1956+i*3,['Nam','Nữ'][i%2],'Hồ sơ giả lập để thử giao diện')).fetchone()
                 c.execute("insert into studies(patient,author,sample) values(%s,(select id from users where role='doctor'),%s)",(p['id'],i))
-        sync_admin_names(c)
+        sync_admin_name(c)
     yield
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=['127.0.0.1','localhost','testserver'])
@@ -162,7 +163,7 @@ def account(id:int,v:Account,u=Depends(admin)):
             old=c.execute('select name,role from users where id=%s for update',(id,)).fetchone()
             reject(old,'Không tìm thấy tài khoản.',404)
             if old['role']=='admin' or v.role=='admin':
-                reject(v.name.strip()==old['name'],'Tên Admin chỉ được thay đổi trong local_admin.py.')
+                reject(v.name.strip()==old['name'],'Tên Admin chỉ được thay đổi trong mã nguồn.')
             c.execute('update users set name=%s,email=%s,role=%s,active=%s,password=coalesce(%s,password) where id=%s',args+(id,))
             c.execute('delete from sessions where uid=%s',(id,))
         else:c.execute('insert into users(name,email,role,active,password) values(%s,%s,%s,%s,%s)',args)

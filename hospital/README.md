@@ -43,5 +43,5 @@ Lần đầu dùng XGBoost trên máy mới, torchvision cần tải trọng s�
 ## Đổi tên hiển thị
 
 - Admin mở Tài khoản và chọn Chỉnh sửa để đổi tên bác sĩ. Bác sĩ không có quyền tự sửa. Sau khi đổi, bác sĩ đăng nhập lại.
-- Tên Admin chỉ đổi qua mã nguồn cục bộ. Nếu chưa có file, sao chép local_admin.example.py thành local_admin.py trong hospital. Đặt ADMIN_NAMES theo ID hiển thị ở trang Tài khoản, ví dụ `ADMIN_NAMES = {1: 'Quản trị viên'}`. Lưu UTF-8 rồi chạy Stop.bat và Start.bat. Máy chủ chỉ đồng bộ những ID còn mang vai trò admin. Không commit local_admin.py.
+- Để đổi tên Admin chính (ID 1), sửa giá trị `ADMIN_NAME` trong `hospital/api.py`, lưu UTF-8 rồi chạy `Stop.bat` và `Start.bat`. Khi khởi động, máy chủ chỉ đồng bộ tên nếu tài khoản ID 1 vẫn là Admin. Tên các tài khoản khác được giữ nguyên. Giá trị này sẽ công khai nếu bạn đẩy mã lên GitHub.
 - Đổi tên không sửa email, mật khẩu hay phiếu đã hoàn tất. Tệp private/tai-khoan.txt chỉ lưu thông tin khởi tạo và không phải cấu hình đăng nhập.
