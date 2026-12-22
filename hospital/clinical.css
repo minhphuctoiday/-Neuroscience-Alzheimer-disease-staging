@@ -1,0 +1,107 @@
+/* Clinical workstation. Print styles remain in app.css. */
+@media screen {
+ :root{--bg:#f4f7fb;--dark:#102840;--purple:#007d84;--line:#dce6ef}
+ #side{background:linear-gradient(170deg,#0b203b,#0a2e43);color:white;border:0}
+ #side .hospitalLogo{padding:9px;border-radius:13px;margin-bottom:20px}
+ #side .nav,#side .identity,#side .icon{color:#d3e2f1}
+ #side label,#side small{color:#9db7cc}
+ #side .nav{min-height:42px;margin-bottom:3px;border-radius:10px}
+ #side .nav.on,#side .nav:hover{background:#164459!important;color:#96fff2!important;box-shadow:inset 3px 0 #2bdacc}
+ #side .identity{border-color:#284960}
+ #side .identity b{color:white}
+ #side .av{background:#16596c;color:#b0fff4}
+ .loginPage .loginArt{background-color:#0b1f3a}
+ .loginPage .auth{border-top:4px solid #008c95}
+ header .quickTrigger{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;border:1px solid var(--line);color:var(--muted);font-size:12px;background:transparent;white-space:nowrap}
+ .dark header .quickTrigger{color:#b9d9ed;border-color:#30506b}
+ .quick{display:grid;gap:10px}
+ .quick a{display:flex;gap:10px;align-items:center;padding:9px;border-radius:8px;color:inherit;overflow-wrap:anywhere}
+ .quick a:hover,.quick a:focus-visible{background:#dff8f6;color:#005e67}
+ .quick a svg:last-child{margin-left:auto}
+ .hero.welcome{background:linear-gradient(108deg,#0b223d,#104664 63%,#086575);color:#fff;border:0;isolation:isolate}
+ .hero.welcome:after{mix-blend-mode:screen;opacity:.88;mask-image:linear-gradient(90deg,transparent,#000 52%)}
+ .welcome .intro{position:relative;z-index:1}
+ .hero.welcome h2{color:white}
+ .hero.welcome .eyebrow{color:#8ae8f0}
+ .hero.welcome p{color:#d2eaf6}
+ .hero.welcome .btn{background:#75f0df;color:#073642}
+ .hero.welcome .sec{background:#153e58;color:#fff;border-color:#598096}
+ .kpi{position:relative}
+ .kpiLink{position:absolute;inset:0;z-index:1;border-radius:inherit}
+ .kpi:has(.kpiLink:hover){border-color:#239fa7;box-shadow:0 5px 20px #0748680e}
+ .kpi strong,.metricRow strong{font-variant-numeric:tabular-nums}
+ .trends .head{margin-bottom:3px}
+ .trends h2,.metrics h2{font-size:17px}
+ .trends select{font-size:13px;padding:6px 10px}
+ .trend{display:flex;gap:3px;height:108px;align-items:end}
+ .trend>div{height:100%;flex:1;display:flex;align-items:center;justify-content:end;flex-direction:column;min-width:0}
+ .trend i{position:relative;display:block;width:min(75%,38px);background:linear-gradient(#21bcbd,#087989);border-radius:5px 5px 1px 1px}
+ .trend b{position:absolute;top:-18px;font:600 11px system-ui;left:50%;transform:translateX(-50%)}
+ .trend small{height:16px;margin-top:5px;white-space:nowrap;font-size:10px}
+ .distribution{display:flex;gap:14px;align-items:center;margin:15px 0}
+ .distribution p{font-size:13px;margin:6px 0}
+ .distribution p:before{content:"";display:inline-block;width:8px;height:8px;background:#008c95;border-radius:50%;margin-right:6px}
+ .distribution p+p:before{background:#87a6c6}
+ .ring,.ring b{display:grid;place-items:center;border-radius:50%}
+ .ring{width:78px;height:78px;flex-shrink:0}
+ .ring b{background:white;width:56px;height:56px;font-size:21px}
+ .metricRow{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:18px 0}
+ .metricRow>div{background:#edf7fa;padding:14px;border-radius:12px}
+ .metricRow strong{display:block;color:#016771;font-size:22px}
+ .metrics summary{cursor:pointer;color:#006e76}
+ .metrics table{margin-top:14px}
+ .metrics tbody tr:first-child td:nth-child(2),.metrics tbody tr:last-child td:last-child{background:#d6f5ed}
+ .visit{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:15px;padding:10px 16px;border-left:3px solid teal;background:#f4f9fb;border-radius:6px}
+ .visit input{width:18px;height:18px;accent-color:teal}
+ .visit a{font-weight:bold;color:#00747a}
+ .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#0b203b;color:white;padding:15px;margin:15px 0;gap:14px;border-radius:14px}
+ .pair p,.pair small{color:#d2edf7}
+ .pair img,.pair svg{display:block;object-fit:contain;width:100%;max-height:42vh;margin:10px auto;background:black}
+ .pair input{width:100%}
+ .pipeline{width:min(410px,95vw)}
+ .pipeline svg{color:teal;margin-bottom:10px}
+ .pipeline p{padding:10px;border-radius:8px}
+ .pipeline .current{background:#dcf7f3;color:#00666d;font-weight:bold}
+ .filmstrip{display:flex;gap:6px;overflow:auto;margin:12px 0;align-items:center}
+ .filmstrip button{flex:1;min-width:45px;max-width:80px;padding:4px;color:#cae7f7;background:#102a3f;border:1px solid #294a61;border-radius:8px;font-size:12px}
+ .filmstrip button:first-child{min-width:70px;height:42px}
+ .filmstrip button[aria-pressed=true]{border-color:#34e7da;background:#155663;color:#fff}
+ .filmstrip img{height:46px;display:block;width:100%;object-fit:contain;background:#000;border-radius:5px}
+ .dark .monitor,.dark .findings{background:#0e2134;border-color:#1a3b52}
+ .dark .tools input{accent-color:#38d3d0}
+ body:has(.presenting) :is(#side,header,.bottom,.shade){display:none!important}
+ body:has(.presenting) main{margin:0}
+ body:has(.presenting) #view{max-width:none;padding:14px}
+ .presenting+.station .canvas{height:51vh}
+ .patientHead,.metrics .head{flex-wrap:wrap}
+ .metrics select{max-width:100%}
+ :focus-visible{outline:3px solid #13b7c6;outline-offset:2px}
+}
+@media screen and (min-width:1051px){
+ .compact{--rail:78px}
+ .compact #side{width:78px;padding:12px}
+ .compact #side :is(label,.identity>div,.identity button,.hospitalLogo){display:none}
+ .compact #side .nav{font-size:0;justify-content:center;gap:0;padding:12px}
+ .compact #side .nav svg{width:21px;height:21px}
+ .compact #side .identity{padding:8px}
+ .compact main{margin-left:78px}
+}
+@media screen and (max-width:1050px){header .railSwitch{display:none}}
+@media screen and (max-width:830px){
+ .hero.welcome:after{opacity:.26}
+ header .quickTrigger span{display:none}
+ .trends{grid-template-columns:minmax(0,1fr)}
+}
+@media screen and (max-width:600px){
+ .pair{grid-template-columns:100%}
+ header .quickTrigger{border:0;padding:4px}
+ .trends .head{gap:4px}
+ .trend small{font-size:9px}
+ .trend{padding:0 10px}
+ header h1{line-height:1.2}
+}
+@media screen and (prefers-reduced-motion:no-preference){
+ .trends i,.kpi{transition:height .22s,border-color .18s}
+ .pipeline svg{animation:clinicalPulse 1s alternate infinite}
+ @keyframes clinicalPulse{to{opacity:.35}}
+}

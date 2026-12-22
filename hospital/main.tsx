@@ -3,15 +3,17 @@ import Operations from './Operations'
 import {QRCodeSVG} from 'qrcode.react'
 import React,{useState as use,useEffect,createContext,useContext} from 'react'
 import {createRoot} from 'react-dom/client'
-import {HardDrive,LayoutGrid,Users,ScanLine,History,FileText,Database,Brain,ChartColumn,Layers,ShieldCheck,LogOut,Activity,Menu,Plus,Maximize,Clock,Check,ArrowLeft,FileDown,UploadCloud,ArrowRight,CalendarDays,Lock,BookOpen,ChevronRight} from 'lucide-react'
+import {HardDrive,LayoutGrid,Users,ScanLine,History,FileText,Database,PanelLeft,Search,Presentation,ChartColumn,Layers,ShieldCheck,LogOut,Activity,Menu,Plus,Maximize,Clock,Check,ArrowLeft,FileDown,UploadCloud,ArrowRight,CalendarDays,Lock,BookOpen,ChevronRight} from 'lucide-react'
 import records from './samples.js'
 import data from './data.js'
 import './style.css'
 import './studio.css'
 import './app.css'
+import './clinical.css'
+import {SearchPanel,ActivityPanel,Metrics,Progress,Timeline} from './Clinical'
 
-const titles={backups:'Sao lưu và khôi phục',desk:'Tổng quan',patients:'Bệnh nhân',create:'Phân tích MRI',history:'Lịch sử đọc phim',reports:'Báo cáo',reader:'Phòng đọc MRI',sheet:'Phiếu kết quả',profile:'Hồ sơ bệnh nhân',admin:'Tổng quan',users:'Tài khoản',models:'Quản lý mô hình',access:'Phân quyền',logs:'Nhật ký hệ thống',oasis:'Ca mẫu OASIS-1',xai:'Thư viện XAI',research:'Hiệu suất mô hình'}
-const icons={backups:HardDrive,desk:LayoutGrid,patients:Users,create:ScanLine,history:History,reports:FileText,admin:LayoutGrid,users:Users,models:Layers,access:ShieldCheck,logs:Clock,oasis:Activity,xai:Brain,research:ChartColumn}
+const titles={backups:'Sao lưu và khôi phục',desk:'Tổng quan',patients:'Bệnh nhân',create:'Phân tích MRI',history:'Lịch sử đọc phim',reports:'Báo cáo',reader:'Phòng đọc MRI',sheet:'Phiếu kết quả',profile:'Hồ sơ bệnh nhân',admin:'Tổng quan',users:'Tài khoản',models:'Quản lý mô hình',access:'Phân quyền',logs:'Nhật ký hệ thống',oasis:'Ca mẫu OASIS-1',research:'Hiệu suất mô hình'}
+const icons={backups:HardDrive,desk:LayoutGrid,patients:Users,create:ScanLine,history:History,reports:FileText,admin:LayoutGrid,users:Users,models:Layers,access:ShieldCheck,logs:Clock,oasis:Activity,research:ChartColumn}
 const names={attn_mil:'Attention MIL',mean_mil:'Mean MIL',attention_ms:'AttentionMS-Net',xgb:'ResNet50 + XGB'}
 const modelNames={...names,stage4:'MobileNetV3 · 4 mức'}
 const hasCam=s=>!['xgb','stage4'].includes(s.result?.key)
@@ -41,6 +43,7 @@ async function api(path,body?:any){
  return res.json()
 }
 function App(){
+ const [compact,collapse]=use(false),[job,setJob]=use('')
  const drafts=React.useRef(new Map<number,{note:string,net:number,slices:number[],version:number}>()).current
  useEffect(()=>{
   const warn=(e:BeforeUnloadEvent)=>{if(drafts.size){e.preventDefault();e.returnValue=true}}
@@ -54,18 +57,39 @@ function App(){
  async function send(path,body,after?:any){
  if(busy)return
  if(path==='logout'&&drafts.size&&!confirm('Bạn còn nhận xét chưa lưu. Đăng xuất sẽ xóa các bản tạm. Tiếp tục?'))return
+ if(path==='studies'&&body instanceof FormData&&body.has('files')){
+  const id=crypto.randomUUID()
+  body.set('job',id);setJob(id)
+ }
  wait(path==='studies' && body instanceof FormData && body.has('files') ? 'screening' : 'working');err('')
  try{const x=await api(path,body)
  if(path==='logout'){drafts.clear();set(null);location.hash='';return}
  set(await api('state'));dialogSet(null);if(after)after(x)
  }catch(e){if(e.message==='Vui lòng đăng nhập.'){drafts.clear();set(null)};err(e.message)}finally{wait(false)}
  }
- const [key,num]=hash.slice(1).split('/'),admin=d?.user.role==='admin',main=admin?['admin','users','models','access','backups','logs',...(d.settings.viewpatients?['patients']:[])]:['desk','patients','create','history','reports'],more=['oasis','xai','research']
+ const [key,num]=hash.slice(1).split('/'),admin=d?.user.role==='admin',main=admin?['admin','users','models','access','backups','logs',...(d.settings.viewpatients?['patients']:[])]:['desk','patients','create','history','reports'],more=['oasis','research']
  const active=[...main,...more,...(!admin?['reader','profile','sheet']:[])].includes(key)?key:main[0]
- React.useLayoutEffect(()=>{document.body.className=(active==='reader'&&d?'dark ':'')+(menu?'open ':'')+(!d?'login':'')},[active,menu,d])
- const navItems=all=>all.map(k=>{const I=icons[k];return <a key={k} href={'#'+k} onClick={()=>show(false)} className={'nav '+(k===active?'on':'')}><I/>{titles[k]}</a>})
- const page={backups:BackupPage,desk:Desk,admin:Admin,patients:Patients,profile:Profile,create:Create,history:Queue,reports:Queue,reader:Reader,sheet:Sheet,oasis:Oasis,xai:Research,research:Research,users:Accounts,models:Models,logs:Logs,access:Access}[active]
+ React.useLayoutEffect(()=>{document.body.className=(active==='reader'&&d?'dark ':'')+(compact&&d?'compact ':'')+(menu?'open ':'')+(!d?'login':'')},[active,menu,d,compact])
+ const navItems=all=>all.map(k=>{const I=icons[k];return <a key={k} title={titles[k]} href={'#'+k} onClick={()=>show(false)} className={'nav '+(k===active?'on':'')}><I/>{titles[k]}</a>})
+ const page={backups:BackupPage,desk:Desk,admin:Admin,patients:Patients,profile:Profile,create:Create,history:Queue,reports:Queue,reader:Reader,sheet:Sheet,oasis:Oasis,research:Research,users:Accounts,models:Models,logs:Logs,access:Access}[active]
  const Page=page,u=d?.user
+ function search(){
+  if(!d||busy||dialog||document.querySelector('.presenting'))return
+  show(false)
+  const routes=[...main,...more].map(k=>[k,titles[k]])
+  if(!admin){
+   for(const s of d.studies)routes.push(['reader/'+s.id,'MRI-'+s.id+' · '+d.patients.find(p=>p.id===s.patient)?.name])
+   for(const p of d.patients)routes.push(['profile/'+p.id,'BN-'+p.id+' · '+p.name])
+  }
+  dialogSet(<SearchPanel routes={routes} close={()=>dialogSet(null)}/>)
+ }
+ useEffect(()=>{
+  function open(e:KeyboardEvent){
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&d){e.preventDefault();search()}
+  }
+  window.addEventListener('keydown',open)
+  return()=>window.removeEventListener('keydown',open)
+ },[d,busy,dialog])
  return <C.Provider value={{d,active,id:Number(num),send,dialogSet,err,busy,admin,drafts}}>
  {d===undefined?<div className="p-10">Đang kết nối…</div>:!d?<Login initialError={error} clearError={()=>err('')} signIn={async credentials=>{
    await api('login',credentials)
@@ -74,19 +98,19 @@ function App(){
  }}/>:
  <><div className="shade" onClick={()=>show(false)}/><aside id="side"><Logo/><nav><label>{admin?'Quản trị':'Không gian bác sĩ'}</label>{navItems(main)}<label>Nghiên cứu</label>{navItems(more)}</nav><div className="spacer"/>
  <button className="nav" onClick={()=>{show(false);dialogSet(<Help/>)}}><BookOpen/>Hướng dẫn</button><div className="identity flex"><span className="av">{sign(u)}</span><div><b>{u.name}</b><br/><small>{roleTitle(u)}</small></div><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></div></aside>
- <main><header><button id="menu" aria-label="Menu" className="icon" onClick={()=>show(true)}><Menu/></button><h1>{titles[active]}</h1><span className="tag green hideSmall">Localhost</span><button className="icon hideSmall" title="Toàn màn hình" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Maximize/></button><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></header>
+ <main><header><button className="icon railSwitch" aria-label="Thu gọn menu" aria-pressed={compact} onClick={()=>collapse(!compact)}><PanelLeft/></button><button id="menu" aria-label="Menu" className="icon" onClick={()=>show(true)}><Menu/></button><h1>{titles[active]}</h1><button className="quickTrigger" onClick={search} aria-label="Tìm nhanh"><Search/><span>Tìm nhanh　 Ctrl K</span></button><button className="icon hideSmall" title="Toàn màn hình" onClick={()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}><Maximize/></button><button className="icon" title="Đăng xuất" onClick={()=>send('logout',{})}><LogOut/></button></header>
  <div id="view"><div className="stack"><Page key={hash}/></div><div className="bottom">BỆNH VIỆN ĐẠI HỌC QUỐC GIA · Bản nghiên cứu trên localhost · Không sử dụng để chẩn đoán</div></div></main></>}
  {dialog&&d&&<div className="veil"><article className="pop"><button type="button" className="exit" aria-label="Đóng" onClick={()=>dialogSet(null)}>×</button>{dialog}</article></div>}
- {busy&&<div className="veil"><article role="status">{busy==='screening'?'Đang kiểm tra từng ảnh và phân tích nếu cả bộ đạt yêu cầu…':'Đang xử lý…'}</article></div>}{d&&error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
+ {busy&&<div className="veil">{busy==='screening'?<Progress job={job} api={api}/>:<article role="status">Đang xử lý…</article>}</div>}{d&&error&&<button className="error" onClick={()=>err('')}>{error} ×</button>}</C.Provider>
 }
-function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đọc phim và lập phiếu cho ca do mình tạo. Chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. OASIS dự đoán hai nhóm theo ngưỡng của fold đã chọn. Chế độ bốn mức thử nghiệm dùng một lát và mô hình riêng.</p><p>Thư viện 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Trong phòng đọc, dùng phím ← → để đổi lát, kéo vạch để so sánh ảnh và chọn tối đa 5 lát cho phiếu. Lát đầu là ảnh chính. Bản tạm được giữ khi chuyển màn hình trong cùng tab. Lưu nháp trước khi đóng tab hoặc đăng xuất. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
-function Cards({items}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}><div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}
+function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đọc phim và lập phiếu cho ca do mình tạo. Chọn bệnh nhân, mở Phân tích MRI và chọn một bộ lát cắt của cùng một lần chụp. Ảnh từ máy được gửi tới FastAPI trên localhost. OASIS dự đoán hai nhóm theo ngưỡng của fold đã chọn. Chế độ bốn mức thử nghiệm dùng một lát và mô hình riêng.</p><p>Ảnh mẫu 4 mức dùng các dự đoán có sẵn từ bộ dữ liệu khác. Bản đồ nhiệt ước lượng vùng ảnh hưởng tới dự đoán, không xác định tổn thương.</p><p>Trong phòng đọc, dùng phím ← → để đổi lát, kéo vạch để so sánh ảnh và chọn tối đa 5 lát cho phiếu. Lát đầu là ảnh chính. Bản tạm được giữ khi chuyển màn hình trong cùng tab. Lưu nháp trước khi đóng tab hoặc đăng xuất. Hoàn tất sẽ khóa phiếu. Quản trị viên quản lý tài khoản, mô hình và quyền xem hồ sơ cơ bản.</p></>}
+function Cards({items,links=[]}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}>{links[i]&&<a className="kpiLink" aria-label={t} href={links[i]}/>}<div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}
 function Desk(){
  const {d,dialogSet}=ctx(),c=d.counts,s=d.studies.find(v=>v.stage<2)||d.studies[0]
  return <><div className="hero welcome"><div className="intro"><div className="eyebrow"><CalendarDays/>{new Date().toLocaleDateString('vi-VN',{dateStyle:'full'})}</div><h2>Xin chào, bác sĩ {d.user.name.split(' ').pop()}</h2><p>Có <b>{c.pending} ca MRI</b> cần xem lại hoặc hoàn tất báo cáo.</p>
  <div className="flex wrap"><a href="#create" className="btn"><Plus/>Phân tích MRI</a><button className="sec" onClick={()=>dialogSet(<PatientForm/>)}><Users/>Thêm bệnh nhân</button></div></div></div>
- <Cards items={[[Users,'Bệnh nhân',c.patients,'Tổng số hồ sơ'],[ScanLine,'Ca MRI',c.total,'Đã tiếp nhận'],[Clock,'Cần xử lý',c.pending,'Chờ đọc hoặc bản nháp'],[Check,'Đã hoàn tất',c.total-c.pending,'Báo cáo có thể in']]}/>
- <div className="dash"><article><div className="head"><h2>Ca MRI của tôi</h2><a href="#history" className="link">Xem tất cả <ArrowRight/></a></div><StudyTable list={d.studies.slice(0,5)}/></article>
+ <Cards links={['#patients','#history','#history/pending','#reports']} items={[[Users,'Bệnh nhân',c.patients,'Tổng số hồ sơ'],[ScanLine,'Ca MRI',c.total,'Đã tiếp nhận'],[Clock,'Cần xử lý',c.pending,'Chờ đọc hoặc bản nháp'],[Check,'Đã hoàn tất',c.total-c.pending,'Báo cáo có thể in']]}/>
+ <ActivityPanel studies={d.studies}/><div className="dash"><article><div className="head"><h2>Ca MRI của tôi</h2><a href="#history" className="link">Xem tất cả <ArrowRight/></a></div><StudyTable list={[...d.studies].sort((a,b)=>Number(a.stage===2)-Number(b.stage===2)).slice(0,5)}/></article>
  {s&&<article className="featured"><div className="head"><h2>{s.stage===2?'Vừa hoàn tất':'Tiếp tục đọc phim'}</h2><Tag s={s.stage}/></div><Who p={d.patients.find(p=>p.id===s.patient)}/><ViewImg s={s}/><div className="caption">{s.result?modelNames[s.result.key]:'Ảnh mẫu · MRI gốc và Grad-CAM'}</div><a href={'#reader/'+s.id} className="wide sec"><ScanLine/>Mở phòng đọc</a></article>}</div></>
 }
 function StudyTable({list}){
@@ -94,9 +118,9 @@ function StudyTable({list}){
  return <Table cols={['Bệnh nhân','Tiếp nhận','Trạng thái','']} rows={list.map(s=>{const href='#'+(s.stage===2?'sheet':'reader')+'/'+s.id;return [<a href={href}><Who p={d.patients.find(p=>p.id===s.patient)}/></a>,<><b>MRI-{s.id}</b><small className="block">{when(s.created)}</small></>,<Tag s={s.stage}/>,<a href={href} aria-label="Mở ca"><ChevronRight/></a>]})}/>
 }
 function Queue(){
- const {active,d}=ctx(),[q,Q]=use(''),[filter,F]=use(active==='reports'?'2':'')
- return <article><div className="head"><input className="search" placeholder="Tên bệnh nhân hoặc mã ca" value={q} onChange={e=>Q(e.target.value)}/>{active!=='reports'&&<select value={filter} onChange={e=>F(e.target.value)}><option value="">Tất cả</option><option value="0">Chờ đọc</option><option value="1">Bản nháp</option><option value="2">Hoàn tất</option></select>}</div>
- <StudyTable list={d.studies.filter(s=>(filter===''||s.stage==filter)&&('MRI-'+s.id+' '+d.patients.find(a=>a.id===s.patient)?.name).toLowerCase().includes(q.toLowerCase()))}/></article>
+ const {active,d}=ctx(),[q,Q]=use(''),[filter,F]=use(active==='reports'?'2':location.hash==='#history/pending'?'pending':'')
+ return <article><div className="head"><input className="search" placeholder="Tên bệnh nhân hoặc mã ca" value={q} onChange={e=>Q(e.target.value)}/>{active!=='reports'&&<select value={filter} onChange={e=>F(e.target.value)}><option value="">Tất cả</option><option value="pending">Cần xử lý</option><option value="0">Chờ đọc</option><option value="1">Bản nháp</option><option value="2">Hoàn tất</option></select>}</div>
+ <StudyTable list={d.studies.filter(s=>(filter===''||s.stage==filter||filter==='pending'&&s.stage<2)&&('MRI-'+s.id+' '+d.patients.find(a=>a.id===s.patient)?.name).toLowerCase().includes(q.toLowerCase()))}/></article>
 }
 function PatientForm({p=null}:any){
  const {send}=ctx()
@@ -110,7 +134,7 @@ function Patients(){
 function Profile(){
  const {d,id,dialogSet}=ctx(),p=d.patients.find(p=>p.id===id)
  if(!p)return <Back to="patients"/>
- return <><Back to="patients"/><article><div className="head"><Who p={p}/><div className="flex wrap"><button className="sec" onClick={()=>dialogSet(<PatientForm p={p}/>)}>Chỉnh sửa</button><a className="btn" href={'#create/'+id}>Phân tích MRI</a></div></div><p>{p.sex} · {p.year}</p><p>{p.note}</p></article><article><h2>Ca MRI tôi đã tạo</h2><StudyTable list={d.studies.filter(s=>s.patient===id)}/></article></>
+ return <><Back to="patients"/><article><div className="head"><Who p={p}/><div className="flex wrap"><button className="sec" onClick={()=>dialogSet(<PatientForm p={p}/>)}>Chỉnh sửa</button><a className="btn" href={'#create/'+id}>Phân tích MRI</a></div></div><p>{p.sex} · {p.year}</p><p>{p.note}</p></article><Timeline list={d.studies.filter(s=>s.patient===id)} Photo={Photo} model={s=>s.result?modelNames[s.result.key]+(s.result.fold!=null?' · Fold '+s.result.fold:''):nets[s.net]+' · Mẫu'} {...{when,resultText}}/></>
 }
 function ModelsInput({m,M,f,F}){return <div className="flex wrap"><select aria-label="Mô hình" value={m} onChange={e=>M(e.target.value)}>{Object.keys(names).map(k=><option key={k} value={k}>{names[k]}</option>)}</select><select aria-label="Fold" value={f} onChange={e=>F(+e.target.value)}>{[0,1,2,3,4].map(i=><option key={i} value={i}>Fold {i}</option>)}</select></div>}
 function StageScores({r}){
@@ -168,9 +192,9 @@ function SliceChart({weights,current,go}){
  return <div className="sliceChart">
   <div className="sliceLine"><b>Attention theo lát cắt</b><span>Lát {current+1} · {percent(weights[current])}</span></div>
   <div className="bars" role="group" aria-label="Trọng số Attention">{weights.map((w,i)=>
-   <button key={i} aria-pressed={i===current} title={'Lát '+(i+1)+' · '+percent(w)} onClick={()=>go(i)}><span style={{height:Math.max(4,w/max*100)+'%'}}/></button>)}</div>
+   <button key={i} aria-pressed={i===current} title={'Lát '+(i+1)+' · '+percent(w)} onPointerEnter={e=>{if(e.pointerType==='mouse'&&!e.buttons&&e.shiftKey)go(i)}} onClick={()=>go(i)}><span style={{height:Math.max(4,w/max*100)+'%'}}/></button>)}</div>
   <div className="sliceLine"><small>1</small><small>Chọn cột để xem ảnh</small><small>{weights.length}</small></div>
-  <small>Chiều cao cột theo trọng số tương đối. Attention không phải xác suất bệnh hay mức độ tổn thương.</small>
+  <small>Giữ Shift và rê chuột để xem lát. Chiều cao cột theo trọng số tương đối. Attention không phải xác suất bệnh hay mức độ tổn thương.</small>
  </div>
 }
 function Reader(){
@@ -181,13 +205,20 @@ function Reader(){
  const [slices,pick]=use<number[]>(temp?.slices??initial)
  const [net,N]=use(temp?.net??v?.net),[note,T]=use(temp?.note??v?.note??''),[idx,I]=use(slices[0])
  const [zoom,Z]=use(100),[light,L]=use(100),[opacity,O]=use(100),[col,B]=use(1)
+ const [playing,play]=use(false),[present,presentMode]=use(false),[contrast,adjust]=use(100)
  const [wipe,W]=use(false),[split,move]=use(50),[preview,showPreview]=use(false)
  useEffect(()=>{
+  if(!playing||!v||preview)return
+  const timer=setInterval(()=>I(i=>(i+1)%v.total),550)
+  return()=>clearInterval(timer)
+ },[playing,v,preview])
+ useEffect(()=>{
   function keys(e:KeyboardEvent){
+   if(e.key==='Escape'){presentMode(false);play(false)}
    if(!v||preview||e.altKey||e.ctrlKey||e.metaKey||e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]'))return
    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
     e.preventDefault()
-    I(i=>Math.min(v.total-1,Math.max(0,i+(e.key==='ArrowLeft'?-1:1))))
+    play(false);I(i=>Math.min(v.total-1,Math.max(0,i+(e.key==='ArrowLeft'?-1:1))))
    }
   }
   window.addEventListener('keydown',keys)
@@ -212,25 +243,32 @@ function Reader(){
  const map=col===1?'Grad-CAM':'Grad-CAM++'
  const pane=overlay=><div className="pane"><div className="canvas">
   <div className="pan relative" key={idx} style={{width:zoom+'%'}}>
-   <div style={{filter:'brightness('+light+'%)'}}>
+   <div style={{filter:'brightness('+light+'%) contrast('+contrast+'%)'}}>
     <Photo s={s} idx={idx}/>
     {overlay&&<div key={col} className="absolute inset-0" style={{opacity:opacity/100,clipPath:wipe?'inset(0 0 0 '+split+'%)':'none'}}><Photo s={s} idx={idx} col={col}/></div>}
    </div>
    {wipe&&<><div className="wipeMark" style={{left:split+'%'}}/><input className="wipeHandle" aria-label="Vạch so sánh" type="range" value={split} onChange={e=>move(+e.target.value)}/></>}
   </div>
  </div><p>{wipe?'MRI gốc  ↔  '+map:overlay?map:'MRI gốc'} · Lát {idx+1}</p></div>
- return <><div className="head patientHead"><Back to="history"/><Who p={patient}/>MRI-{id}<Tag s={s.stage}/>{done&&<a className="btn" href={'#sheet/'+id}>Xem phiếu</a>}</div>
+ return <><div className={'head patientHead'+(present?' presenting':'')}>
+ <button className="sec" aria-pressed={present} onClick={()=>{presentMode(!present);play(false);window.scrollTo(0,0)}}><Presentation/>{present?'Thoát trình chiếu':'Trình chiếu'}</button>
+ {present?<b>Chế độ nghiên cứu · Esc để thoát</b>:<><Back to="history"/><Who p={patient}/>MRI-{id}<Tag s={s.stage}/>{done&&<a className="btn" href={'#sheet/'+id}>Xem phiếu</a>}</>}</div>
  <div className="station"><article className="monitor">
- <div className="tools">{slider('Thu phóng',zoom,Z,60,260)}{slider('Độ sáng',light,L,40,180)}<button className="link" onClick={()=>{Z(100);L(100);O(100);move(50)}}>Đặt lại</button></div>
+ <div className="tools">{slider('Thu phóng',zoom,Z,60,260)}{slider('Độ sáng',light,L,40,180)}{slider('Tương phản',contrast,adjust,40,200)}<button className="link" onClick={()=>{Z(100);adjust(100);L(100);O(100);move(50)}}>Đặt lại</button></div>
  {cam&&<div className="mapTools"><div className="mriSwitch"><button aria-pressed={!wipe} onClick={()=>W(false)}>Song song</button><button aria-pressed={wipe} onClick={()=>W(true)}>Kéo so sánh</button></div>
  <select aria-label="Bản đồ nhiệt" value={col} onChange={e=>B(+e.target.value)}><option value={1}>Grad-CAM</option><option value={2}>Grad-CAM++</option></select></div>}
+ {s.total>1&&<div className="filmstrip" aria-label="Dải lát cắt">
+  <button aria-pressed={playing} onClick={()=>play(!playing)}>{playing?'Tạm dừng':'▶ Phát'}</button>
+  {Array.from({length:Math.min(7,s.total)},(_,k)=>Math.min(Math.max(0,idx-3),Math.max(0,s.total-7))+k).map(i=>
+   <button key={i} aria-label={'Xem lát '+(i+1)} aria-pressed={i===idx} onClick={()=>{play(false);I(i)}}><Photo s={s} idx={i}/>{i+1}</button>)}
+ </div>}
  <div className={'panes '+(!cam||wipe?'single':'')}>{!wipe&&pane(false)}{cam&&pane(true)}</div>
  {cam&&<div className="tools">{slider('Độ đậm',opacity,O)}{wipe&&<span>Kéo vạch trên ảnh · {split}%</span>}</div>}
- {s.total>1&&<div className="sliceNav"><button aria-label="Lát trước" disabled={!idx} onClick={()=>I(idx-1)}>←</button><b>Lát {idx+1}/{s.total}</b><input aria-label="Lát đang xem" type="range" min={0} max={s.total-1} value={idx} onChange={e=>I(+e.target.value)}/><button aria-label="Lát tiếp" disabled={idx===s.total-1} onClick={()=>I(idx+1)}>→</button></div>}
+ {s.total>1&&<div className="sliceNav"><button aria-label="Lát trước" disabled={!idx} onClick={()=>{play(false);I(idx-1)}}>←</button><b>Lát {idx+1}/{s.total}</b><input aria-label="Lát đang xem" type="range" min={0} max={s.total-1} value={idx} onChange={e=>{play(false);I(+e.target.value)}}/><button aria-label="Lát tiếp" disabled={idx===s.total-1} onClick={()=>{play(false);I(idx+1)}}>→</button></div>}
  {weights&&s.total>1&&<>
-  <SliceChart weights={weights} current={idx} go={I}/>
-  <div className="sliceLine"><b>Trọng số cao nhất</b>{!done&&<button className="link" onClick={()=>{if(temp&&slices.join()!==initial.join()&&!confirm("Thay danh sách ảnh đã chọn bằng các lát có trọng số cao nhất?"))return;edit(note,net,top);I(top[0])}}>Dùng {top.length} lát này cho phiếu</button>}</div>
-  <div className="peakRow">{top.map(i=><button key={i} aria-pressed={idx===i} onClick={()=>I(i)}><Photo s={s} idx={i}/><b>Lát {i+1}</b><span>{percent(weights[i])}</span></button>)}</div>
+  <SliceChart weights={weights} current={idx} go={i=>{play(false);I(i)}}/>
+  <div className="sliceLine"><b>Trọng số cao nhất</b>{!present&&!done&&<button className="link" onClick={()=>{if(temp&&slices.join()!==initial.join()&&!confirm("Thay danh sách ảnh đã chọn bằng các lát có trọng số cao nhất?"))return;play(false);edit(note,net,top);I(top[0])}}>Dùng {top.length} lát này cho phiếu</button>}</div>
+  <div className="peakRow">{top.map(i=><button key={i} aria-pressed={idx===i} onClick={()=>{play(false);I(i)}}><Photo s={s} idx={i}/><b>Lát {i+1}</b><span>{percent(weights[i])}</span></button>)}</div>
  </>}
  <small>{cam?'Màu nóng ước lượng vùng ảnh hưởng đến mô hình, không định vị tổn thương.':'Mô hình này không cung cấp bản đồ Grad-CAM.'}</small></article>
  <article className="findings"><div className="head"><h2>Kết quả AI</h2>{!r&&<select value={net} disabled={done} onChange={e=>edit(note,+e.target.value)}>{nets.map((n,i)=><option key={i} value={i}>{n}</option>)}</select>}</div>
@@ -238,11 +276,11 @@ function Reader(){
  {r&&<p className="my-3">{r.screening ? 'Đã qua bộ lọc đầu vào · '+r.screening.count+'/'+s.total+' ảnh · '+r.screening.method : 'Ca cũ chưa có thông tin sàng lọc ảnh.'}</p>}
  {r?.input&&<small>{sourceLabel(r)} · {(r.elapsed_ms/1000).toFixed(2)} giây</small>}
  {r?.key==='stage4'?<StageScores r={r}/>:r?<><p>Điểm {fmt(r.score)} · Ngưỡng {fmt(r.threshold)}</p><p className="my-3">Kết quả nhị phân cho cả bộ ảnh, không xác định giai đoạn Alzheimer.</p></>:<><div className="levels">{levels.map((l,i)=><span key={i} className={l===resultText(s)?'lit':''}>{l}</span>)}</div><p>Nhãn gốc · {levels[Math.floor(s.sample/2)]}</p><p>{nets[1-net]} · {levels[pred[1-net][s.sample]]}</p></>}
- {s.total>1&&<div className="sliceChoice">
+ {!present&&<>{s.total>1&&<div className="sliceChoice">
   <div className="sliceLine"><b>Ảnh trên phiếu</b><span>{slices.length}/5</span></div>
   <small>Lát đầu tiên là ảnh chính. Các lát còn lại vào phụ lục.</small>
   {slices.map((i,k)=><div className="chosen" key={i}>
-   <button aria-pressed={idx===i} onClick={()=>I(i)}>Lát {i+1}</button>
+   <button aria-pressed={idx===i} onClick={()=>{play(false);I(i)}}>Lát {i+1}</button>
    {!k?<span>Ảnh chính</span>:!done&&<button onClick={()=>edit(note,net,[i,...slices.filter(j=>j!==i)])}>Đặt chính</button>}
    {!done&&slices.length>1&&<button aria-label={'Bỏ lát '+(i+1)} onClick={()=>edit(note,net,slices.filter(j=>j!==i))}>×</button>}
   </div>)}
@@ -251,7 +289,7 @@ function Reader(){
  </div>}
  <label className="noteLabel">Nhận xét của bác sĩ<textarea value={note} readOnly={done} maxLength={4000} placeholder="Ghi nhận xét và lưu trước khi rời trang…" onChange={e=>edit(e.target.value,net)}/></label>
  {temp&&<p role="status">Bản tạm trong tab này · Chọn Lưu nháp để lưu vào hồ sơ. <button className="link" onClick={()=>{if(confirm('Bỏ thay đổi chưa lưu?'))edit(v.note,v.net,initial)}}>Bỏ thay đổi</button></p>}
- {!done&&<div className="flex wrap"><button className="sec" onClick={()=>save(false)}>Lưu nháp</button><button className="sec" onClick={()=>showPreview(true)}>Xem trước phiếu</button><button className="btn" onClick={()=>{if(confirm('Hoàn tất và khóa phiếu kết quả?'))save(true)}}>Hoàn tất</button></div>}</article></div></>
+ {!done&&<div className="flex wrap"><button className="sec" onClick={()=>save(false)}>Lưu nháp</button><button className="sec" onClick={()=>{play(false);showPreview(true)}}>Xem trước phiếu</button><button className="btn" onClick={()=>{if(confirm('Hoàn tất và khóa phiếu kết quả?'))save(true)}}>Hoàn tất</button></div>}</>}</article></div></>
 }
 function Sheet(){
  const {d,id,err}=ctx(),s=d.studies.find(s=>s.id===id)
@@ -322,7 +360,7 @@ function BackupPage(){return <Operations api={api} backups models={modelNames}/>
 function Admin(){
  const {d,dialogSet}=ctx(),s=d.settings
  return <><div className="hero welcome"><div className="intro"><div className="eyebrow"><ShieldCheck/> QUẢN TRỊ</div><h2>Hệ thống phân tích MRI</h2><p>Quản lý tài khoản, phân quyền và cấu hình mô hình.</p><div className="flex wrap"><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}><Plus/>Thêm tài khoản</button><a className="sec" href="#models">Quản lý mô hình</a></div></div></div>
- <Cards items={[[Users,'Tài khoản',d.users.length,d.users.filter(u=>u.active).length+' đang bật'],[Database,'Hồ sơ',d.counts.patients,'PostgreSQL'],[ScanLine,'Ca MRI',d.counts.total,d.counts.pending+' ca chưa hoàn tất'],[Layers,'Mô hình MRI',5,'4 mô hình OASIS · 1 mô hình bốn mức']]}/>
+ <Cards links={['#users',s.viewpatients?'#patients':'#access','#logs','#models']} items={[[Users,'Tài khoản',d.users.length,d.users.filter(u=>u.active).length+' đang bật'],[Database,'Hồ sơ',d.counts.patients,'PostgreSQL'],[ScanLine,'Ca MRI',d.counts.total,d.counts.pending+' ca chưa hoàn tất'],[Layers,'Mô hình MRI',5,'4 mô hình OASIS · 1 mô hình bốn mức']]}/>
  <Operations api={api} models={modelNames}/>
  <div className="dash"><article><div className="head"><h2>Gần đây</h2><a href="#logs" className="link">Xem nhật ký</a></div><LogList list={d.logs.slice(0,6)}/></article>
  <article><h2>Cấu hình hiện tại</h2><div className="result">Mô hình mặc định<strong>{names[s.model]}</strong>Fold {s.fold}</div><p>Admin xem danh sách bệnh nhân · {s.viewpatients?'Bật':'Tắt'}</p><div className="footrow"><a className="link" href="#access">Phân quyền <ArrowRight/></a></div></article></div></>
@@ -359,5 +397,8 @@ function Oasis(){
  <Table cols={['Mô hình','Điểm','Ngưỡng','Kết quả']} rows={Object.keys(names).map(n=>[names[n],fmt(s.scores[n][0]),fmt(s.scores[n][1]),s.scores[n][2]?'Dương':'Âm'])}/></article>
  <article><h2>Phát hiện theo mức độ gốc</h2><p>Số ca được nhận diện dương tính theo từng nhóm trên 225 người.</p><Table cols={['Mô hình','Rất nhẹ','Nhẹ','Trung bình']} rows={Object.keys(names).map((n,i)=>[names[n],[43,46,31,38][i]+' / 58',[20,21,13,18][i]+' / 21','2 / 2'])}/></article><Note>Điểm trên không phải xác suất mắc Alzheimer. Đây là dự đoán hai nhóm từ dữ liệu đã lưu, khác với thí nghiệm 4 mức.</Note></>
 }
-function Research(){const {active}=ctx();return <iframe title="Nghiên cứu" src={'/reports.html#'+(active==='xai'?'mri':'research')}/>}
+function Research(){
+ const {d}=ctx()
+ return <><Metrics names={names} settings={d.settings}/><div><h2>Báo cáo nghiên cứu chi tiết</h2><small>Báo cáo bên dưới có bộ lọc riêng.</small></div><iframe title="Nghiên cứu" src="/reports.html#research"/></>
+}
 createRoot(document.getElementById('root')!).render(<App/>)

@@ -15,7 +15,7 @@ const {chromium}=require('playwright'), fs=require('fs');
  const get=async hash=>{await p.goto(url+'#'+hash); await p.waitForTimeout(260);console.log(hash,await p.locator('h1').innerText(),await p.locator('.error').count())}
  await p.screenshot({path:'private/'+role+'.png'})
  if(role==='doctor'){
-  for(const page of ['patients','reports','create','history','oasis','xai','research','reader/1'])await get(page)
+  for(const page of ['patients','reports','create','history','oasis','research','reader/1'])await get(page)
   await p.screenshot({path:'private/reader.png'})
   await get('create')
   await p.locator('input[type=file]').setInputFiles('private/input.png')

@@ -62,6 +62,13 @@ class Permissions(unittest.TestCase):
             submit([5],2,True)
         self.assertEqual(api.state(self.a)['studies'][0]['snapshot']['slices'],[2,1])
 
+    def test_progress_is_scoped_to_owner_and_job(self):
+        with patch.object(api, 'active_progress', (self.a['id'], 'job-a', 2)):
+            self.assertEqual(api.progress('job-a', self.a), {'phase': 2})
+            self.assertIsNone(api.progress('job-a', self.b)['phase'])
+            self.assertIsNone(api.progress('job-b', self.a)['phase'])
+        self.assertIsNone(api.progress('job-a', self.a)['phase'])
+
     def test_case_access_and_lock(self):
         with self.assertRaises(HTTPException) as error:
             api.image(1,0,self.b)

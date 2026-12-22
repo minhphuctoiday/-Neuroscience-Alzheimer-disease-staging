@@ -10,12 +10,12 @@ database:'M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0v12a9 3.5 0 1 0 18 0V6M3 12a9 3.
 book:'M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5q-5-2-10 1v15',help:'M12 2a10 10 0 1 0 .01 20A10 10 0 1 0 12 2M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17h.01',
 arrow:'M4 12h16m-6-6 6 6-6 6',menu:'M3 6h18M3 12h18M3 18h18',info:'M12 2a10 10 0 1 0 .01 20A10 10 0 1 0 12 2M12 16v-5M12 8h.01',down:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',full:'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5',close:'M6 6l12 12M6 18 6 6',chart:'M3 3v18h18M6 16l5-6 4 3 6-8M16 5h5v5',folder:'M3 5h7l2 3h9v12H3z',print:'M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6z',clock:'M12 2a10 10 0 1 0 .01 20A10 10 0 1 0 12 2M12 7v6l4 2'};
 const icon=k=>`<svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[k]}"/></svg>`;
-const pages={start:['scan','Phân tích MRI'],cases:['people','Ca mẫu OASIS-1'],stage:['brain','Phân tầng 4 mức'],home:['grid','Tổng quan'],compare:['bars','So sánh mô hình'],cv:['fold','Kiểm định chéo'],train:['pulse','Huấn luyện'],age:['people','Ảnh hưởng của tuổi'],mri:['scan','MRI & Grad-CAM'],source:['database','Dữ liệu nghiên cứu'],past:['clock','Kết quả trước đây']};
+const pages={start:['scan','Phân tích MRI'],cases:['people','Ca mẫu OASIS-1'],stage:['brain','Phân tầng 4 mức'],home:['grid','Tổng quan'],compare:['bars','So sánh mô hình'],cv:['fold','Kiểm định chéo'],train:['pulse','Huấn luyện'],age:['people','Ảnh hưởng của tuổi'],source:['database','Dữ liệu nghiên cứu'],past:['clock','Kết quả trước đây']};
 const names={attn_mil:'Attention MIL',mean_mil:'Mean MIL',attention_ms:'AttentionMS-Net',xgb:'ResNet50 + XGB',age:'Chỉ dùng tuổi'};
 const models=Object.keys(names);
 const labels={accuracy:'Accuracy',roc_auc:'ROC-AUC',sensitivity:'Độ nhạy',specificity:'Độ đặc hiệu',f1:'F1-score',balanced_accuracy:'Balanced acc.',log_loss:'Log loss',pr_auc:'PR-AUC',mcc:'MCC'};
 const cols=Object.keys(labels).slice(0,6),folds=[0,1,2,3,4],foldNames=folds.map(n=>'Fold '+n);
-let current='home',metric='accuracy',model='attn_mil',fold=0,scope=-1,sample=0,net=0,opacity=100,previous=0;
+let current='home',metric='accuracy',model='attn_mil',fold=0,scope=-1,previous=0;
 const f=(v,k)=>['accuracy','sensitivity','specificity','balanced_accuracy'].includes(k)?(v*100).toFixed(1).replace('.',',')+'%':v.toFixed(3).replace('.',',');
 const value=(k,col=metric)=>data[k].pooled[col],avg=(k,s,j)=>data[k].avg[s][j].map(v=>f(v,j)).join(' ± ');
 const pick=(name,dict,selected,change)=>`<select aria-label="${name}" onchange="${change};render()">${Object.entries(dict).map(([v,t])=>`<option value="${v}" ${String(selected)===v?'selected':''}>${t}</option>`).join('')}</select>`;
@@ -90,21 +90,6 @@ function age(){
  <article>${head('Trong cùng nhóm tuổi','<span class="pill">2.369 cặp</span>')}<p>Khi chỉ so sánh hai người khác nhãn trong cùng nhóm tuổi, cả bốn mô hình đều vượt mốc tuổi ở mức ý nghĩa 5%. Mean MIL đạt AUC cao nhất (0,705).</p></article></div>
  ${hint('Phân nhóm giúp giảm ảnh hưởng của tuổi. Người trong cùng nhóm vẫn có thể chênh nhau nhiều tuổi, nên kết quả chưa chứng minh mô hình hoàn toàn độc lập với tuổi.')}`
 }
-const ids=[122,383,557,546,44,38,93,89],truth=['Non','Non','Very mild','Very mild','Mild','Mild','Moderate','Moderate'];
-const pred=[['Non','Very mild','Very mild','Very mild','Mild','Very mild','Moderate','Moderate'],['Non','Mild','Very mild','Mild','Mild','Mild','Moderate','Moderate']];
-function scan(i,col=0){
- const x=[11,278,545,812,1080],y=[86,369,653,936,1220,1503,1787,2070][i];
- return `<svg viewBox="0 0 243 243" class="scan" aria-hidden="true" overflow="hidden"><use href="#scans" x="-11" y="-${y}"/>${col?`<use class="overlay" href="#scans" x="-${x[col]}" y="-${y}" opacity="${opacity/100}"/>`:''}</svg>`
-}
-function mri(){
- return `${hint('Thí nghiệm 4 mức theo ảnh · 8 mẫu kiểm thử từ bảng Grad-CAM đã lưu. Các ảnh bên dưới thuộc thí nghiệm ResNet50 và VGG16 riêng, không thuộc bộ OASIS-1.')}
- <section class="board"><div class="head"><div class="flex wrap"><h2>Ảnh #${ids[sample]}</h2><span class="pill">Nhãn thật · ${truth[sample]}</span></div>${pick('Kiến trúc',['ResNet50','VGG16'],net,'net=+this.value')}</div>
- <div class="three">${['MRI gốc','Grad-CAM','Grad-CAM++'].map((title,j)=>`<div class="frame">${scan(sample,j?j+2*net:0)}${title}</div>`).join('')}</div>
- <div class="head"><div>Dự đoán <b style="color:${truth[sample]===pred[net][sample]?'#60e2d0':'#ffbc8c'}">${pred[net][sample]} · ${truth[sample]===pred[net][sample]?'Đúng':'Sai'}</b></div><label class="flex wrap">Độ đậm bản đồ <input type="range" min="0" max="100" value="${opacity}" oninput="fade(+this.value)"><span id="amount">${opacity}%</span></label></div>
- <div class="thumbs">${ids.map((n,i)=>`<button class="${i===sample?'pick':''}" onclick="sample=${i};render()">${scan(i)}#${n}</button>`).join('')}</div></section>
- <article>${head('Cách đọc bản đồ nhiệt')}<p>Màu nóng biểu thị vùng mà phương pháp ước lượng có ảnh hưởng lớn tới dự đoán. Bản đồ không xác định vị trí tổn thương. Hãy chọn mẫu #383 để xem trường hợp cả hai mô hình đều dự đoán sai.</p></article>`
-}
-function fade(n){opacity=n;$('amount').textContent=n+'%';document.querySelectorAll('.overlay').forEach(e=>e.setAttribute('opacity',n/100))}
 function source(){return `<article>${head('Thiết kế thí nghiệm','<span class="pill">OASIS-1</span>')}
  <p>Nhóm chọn 225 người trên 35 tuổi và chia thành 5 fold theo bệnh nhân. Các lát cắt của cùng một người luôn thuộc cùng nhóm trong mỗi lần chia. Mỗi lần huấn luyện dùng 144 người để học, 36 người để xác thực và 45 người để kiểm thử.</p>
  <br>${table(['Mô hình','Cách tổng hợp thông tin'],[['Mean MIL','Lấy trung bình đặc trưng của các lát cắt'],['Attention MIL','Học trọng số cho các lát cắt'],['AttentionMS-Net','Kết hợp đặc trưng đa tỉ lệ và CBAM'],['ResNet50 + XGB','XGBoost trên đặc trưng từ ResNet50 đóng băng'],['Chỉ dùng tuổi','Mốc tham chiếu không sử dụng ảnh']])}</article>
@@ -115,7 +100,7 @@ function source(){return `<article>${head('Thiết kế thí nghiệm','<span cl
  <a class="link" href="https://github.com/minhphuctoiday/-Neuroscience-Alzheimer-disease-staging" target="_blank" rel="noopener">Mã nguồn nghiên cứu trên GitHub ${icon('arrow')}</a></article>`}
 function past(){return `<article>${head('Thí nghiệm trước khi chạy 5-fold',pick('Thí nghiệm',['OASIS-1 · Holdout','Phân loại 4 mức'],previous,'previous=+this.value'))}
  ${previous?table(['Mô hình','Accuracy','Balanced acc.','Macro-F1','QWK','MCC','ROC-AUC'],legacy):overviewTable(k=>hold[k].test)}</article>
- ${hint(previous?'640 ảnh kiểm thử. Bộ ảnh không có mã bệnh nhân, nên có thể có ảnh của cùng một người ở cả tập huấn luyện và tập kiểm thử. Không so sánh trực tiếp với kết quả OASIS-1.':'Kết quả của một lần chia theo bệnh nhân, seed 42. Tập kiểm thử chỉ gồm 45 người, trong đó 16 người thuộc nhóm Demented.')}${previous?link('Xem mẫu Grad-CAM','mri'):link('Đối chiếu kiểm định chéo','cv')}`}
+ ${hint(previous?'640 ảnh kiểm thử. Bộ ảnh không có mã bệnh nhân, nên có thể có ảnh của cùng một người ở cả tập huấn luyện và tập kiểm thử. Không so sánh trực tiếp với kết quả OASIS-1.':'Kết quả của một lần chia theo bệnh nhân, seed 42. Tập kiểm thử chỉ gồm 45 người, trong đó 16 người thuộc nhóm Demented.')}${link('Đối chiếu kiểm định chéo','cv')}`}
 function popup(title,body){
  $('modal').innerHTML=head(title,`<button class="icon" aria-label="Đóng" onclick="$('modal').close()">${icon('close')}</button>`)+body;$('modal').showModal()
 }
@@ -129,7 +114,7 @@ function downloadCSV(each){
  }
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(t=>t.join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));a.download='OASIS1-'+(each?'folds':'pooled')+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);$('modal').close()
 }
-function researchHelp(){popup('Hướng dẫn trình bày',`<p><b>1. Tổng quan</b><br>Đổi chỉ số và chọn một thanh để xem mô hình tương ứng.</p><p><b>2. So sánh mô hình</b><br>Chọn Attention MIL. Mô hình dự đoán đúng 164/225 người, với 16 âm tính giả và 45 dương tính giả.</p><p><b>3. Kiểm định chéo</b><br>Phân biệt ROC-AUC trung bình 5 fold và ROC-AUC gộp. Mở phần ảnh hưởng tuổi để giải thích mốc tham chiếu.</p><p><b>4. MRI & Grad-CAM</b><br>Chọn mẫu #383 và đổi kiến trúc để đối chiếu hai dự đoán sai.</p><button class="btn" onclick="$('modal').close()">Đã hiểu</button>`)}
+function researchHelp(){popup('Hướng dẫn trình bày',`<p><b>1. Tổng quan</b><br>Đổi chỉ số và chọn một thanh để xem mô hình tương ứng.</p><p><b>2. So sánh mô hình</b><br>Chọn Attention MIL. Mô hình dự đoán đúng 164/225 người, với 16 âm tính giả và 45 dương tính giả.</p><p><b>3. Kiểm định chéo</b><br>Phân biệt ROC-AUC trung bình 5 fold và ROC-AUC gộp. Mở phần ảnh hưởng tuổi để giải thích mốc tham chiếu.</p><button class="btn" onclick="$('modal').close()">Đã hiểu</button>`)}
 $('modal').addEventListener('click',e=>{if(e.target===$('modal')&&e.target.getBoundingClientRect().top>e.clientY)$('modal').close()});
 addEventListener('keydown',e=>{if(e.key==='Escape')drawer(false)});
 addEventListener('hashchange',()=>load());

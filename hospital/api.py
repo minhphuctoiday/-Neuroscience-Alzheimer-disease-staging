@@ -222,8 +222,20 @@ def settings(v:Settings,u=Depends(admin)):
         log(c,u,'Cập nhật cấu hình',f'{v.model} · fold {v.fold} · xem hồ sơ {v.viewpatients}')
     return True
 busy=Lock()
+# The inference lock permits one active study per local server.
+# Keep only its owner, opaque job id and phase, never patient data.
+active_progress = None
+
+@app.get('/api/progress/{job}')
+def progress(job: str, u=Depends(doctor)):
+    current = active_progress
+    if current and current[:2] == (u['id'], job):
+        return {'phase': current[2]}
+    return {'phase': None}
+
 @app.post('/api/studies')
-def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Form('attn_mil'),fold:int=Form(0),files:list[UploadFile]=File(default=[]),u=Depends(doctor),start:Annotated[int,Form()]=0,count:Annotated[int,Form()]=0):
+def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Form('attn_mil'),fold:int=Form(0),files:list[UploadFile]=File(default=[]),u=Depends(doctor),start:Annotated[int,Form()]=0,count:Annotated[int,Form()]=0,job:Annotated[str,Form(max_length=64)]=''):
+    global active_progress
     reject((model in inference.ARCH or model=='stage4') and 0<=fold<=4 and net in (0,1),'Chọn lại mô hình.',400)
     reject((0<=sample<8 and not files) or (sample==-1 and 0<len(files)<=128),'Chọn 1–128 ảnh hoặc một mẫu.',400)
     with db() as c:
@@ -235,6 +247,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
         tick=time.perf_counter()
         try:
             try:
+                active_progress = (u['id'], job, 1)
                 imported=medical_files.read(files,start,count or (1 if model=='stage4' else 0))
             except medical_files.Invalid as exc:
                 raise HTTPException(422,str(exc)) from exc
@@ -253,6 +266,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
                 source=dict(format='PNG/JPEG',count=len(raw))
             reject(model!='stage4' or len(raw)==1,'Mô hình bốn mức chỉ nhận một lát cắt.',422)
             try:
+                active_progress = (u['id'], job, 2)
                 screening,gray,features = mri_validator.validate(
                     raw, None if imported else [file.filename for file in files], return_inputs=True)
             except mri_validator.Rejected as exc:
@@ -261,6 +275,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
                 logging.exception('MRI input screening failed')
                 raise HTTPException(503, 'Bộ lọc MRI chưa sẵn sàng. Đã dừng phân tích. Kiểm tra trọng số mri_validator.pth và nhật ký máy chủ.') from exc
             try:
+                active_progress = (u['id'], job, 3)
                 if model=='stage4':
                     result,maps=stage4.predict(raw,features=features)
                 else:
@@ -277,7 +292,9 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
         except HTTPException as exc:
             observations['rejected' if exc.status_code<500 else 'failed']+=1
             raise
-        finally:busy.release()
+        finally:
+            active_progress = None
+            busy.release()
     with db() as c:
         s=c.execute('insert into studies(patient,author,sample,net,total,result) values(%s,%s,%s,%s,%s,%s) returning id',(patient,u['id'],sample,net,len(raw) or 1,Jsonb(result) if result else None)).fetchone()['id']
         if raw:c.cursor().executemany('insert into images values(%s,%s,%s)',[(s,i,b) for i,b in enumerate(raw+maps)])
