@@ -1,3 +1,4 @@
+from gpu_monitor import gpu_snapshot
 from contextlib import asynccontextmanager
 from typing import Literal,Annotated
 from pathlib import Path
@@ -350,7 +351,7 @@ def monitor(u=Depends(admin)):
             metrics['screened']=json.loads(report.read_text(encoding='utf8'))
     except Exception:
         metrics=None
-    return dict(cpu=psutil.cpu_percent(interval=.1),ram=psutil.virtual_memory().percent,
+    return dict(gpus=gpu_snapshot(),cpu=psutil.cpu_percent(interval=.1),ram=psutil.virtual_memory().percent,
         free=shutil.disk_usage(runtime).free,uptime=int(time.monotonic()-started),
         busy=busy.locked(),db=info,daily=daily,counts=counts,screening=dict(observations),
         backups=snapshots.inventory(),four=metrics,

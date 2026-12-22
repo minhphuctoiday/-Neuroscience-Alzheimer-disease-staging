@@ -1,3 +1,4 @@
+import Brain from './Brain'
 import Login from './Login'
 import Operations from './Operations'
 import {QRCodeSVG} from 'qrcode.react'
@@ -107,7 +108,7 @@ function Help(){return <><h2>Hướng dẫn sử dụng</h2><p>Bác sĩ chỉ đ
 function Cards({items,links=[]}){return <div className="kpis">{items.map(([I,t,n,l],i)=><article className="kpi" key={t}>{links[i]&&<a className="kpiLink" aria-label={t} href={links[i]}/>}<div className={'tile t'+i}><I/></div><span className="label">{t}</span><strong>{n}</strong><small>{l}</small></article>)}</div>}
 function Desk(){
  const {d,dialogSet}=ctx(),c=d.counts,s=d.studies.find(v=>v.stage<2)||d.studies[0]
- return <><div className="hero welcome"><div className="intro"><div className="eyebrow"><CalendarDays/>{new Date().toLocaleDateString('vi-VN',{dateStyle:'full'})}</div><h2>Xin chào, bác sĩ {d.user.name.split(' ').pop()}</h2><p>Có <b>{c.pending} ca MRI</b> cần xem lại hoặc hoàn tất báo cáo.</p>
+ return <><div className="hero welcome"><Brain/><div className="intro"><div className="eyebrow"><CalendarDays/>{new Date().toLocaleDateString('vi-VN',{dateStyle:'full'})}</div><h2>Xin chào, bác sĩ {d.user.name.split(' ').pop()}</h2><p>Có <b>{c.pending} ca MRI</b> cần xem lại hoặc hoàn tất báo cáo.</p>
  <div className="flex wrap"><a href="#create" className="btn"><Plus/>Phân tích MRI</a><button className="sec" onClick={()=>dialogSet(<PatientForm/>)}><Users/>Thêm bệnh nhân</button></div></div></div>
  <Cards links={['#patients','#history','#history/pending','#reports']} items={[[Users,'Bệnh nhân',c.patients,'Tổng số hồ sơ'],[ScanLine,'Ca MRI',c.total,'Đã tiếp nhận'],[Clock,'Cần xử lý',c.pending,'Chờ đọc hoặc bản nháp'],[Check,'Đã hoàn tất',c.total-c.pending,'Báo cáo có thể in']]}/>
  <ActivityPanel studies={d.studies}/><div className="dash"><article><div className="head"><h2>Ca MRI của tôi</h2><a href="#history" className="link">Xem tất cả <ArrowRight/></a></div><StudyTable list={[...d.studies].sort((a,b)=>Number(a.stage===2)-Number(b.stage===2)).slice(0,5)}/></article>
@@ -359,7 +360,7 @@ function Report({s,mode,draft}){
 function BackupPage(){return <Operations api={api} backups models={modelNames}/>}
 function Admin(){
  const {d,dialogSet}=ctx(),s=d.settings
- return <><div className="hero welcome"><div className="intro"><div className="eyebrow"><ShieldCheck/> QUẢN TRỊ</div><h2>Hệ thống phân tích MRI</h2><p>Quản lý tài khoản, phân quyền và cấu hình mô hình.</p><div className="flex wrap"><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}><Plus/>Thêm tài khoản</button><a className="sec" href="#models">Quản lý mô hình</a></div></div></div>
+ return <><div className="hero welcome"><Brain/><div className="intro"><div className="eyebrow"><ShieldCheck/> QUẢN TRỊ</div><h2>Hệ thống phân tích MRI</h2><p>Quản lý tài khoản, phân quyền và cấu hình mô hình.</p><div className="flex wrap"><button className="btn" onClick={()=>dialogSet(<AccountForm/>)}><Plus/>Thêm tài khoản</button><a className="sec" href="#models">Quản lý mô hình</a></div></div></div>
  <Cards links={['#users',s.viewpatients?'#patients':'#access','#logs','#models']} items={[[Users,'Tài khoản',d.users.length,d.users.filter(u=>u.active).length+' đang bật'],[Database,'Hồ sơ',d.counts.patients,'PostgreSQL'],[ScanLine,'Ca MRI',d.counts.total,d.counts.pending+' ca chưa hoàn tất'],[Layers,'Mô hình MRI',5,'4 mô hình OASIS · 1 mô hình bốn mức']]}/>
  <Operations api={api} models={modelNames}/>
  <div className="dash"><article><div className="head"><h2>Gần đây</h2><a href="#logs" className="link">Xem nhật ký</a></div><LogList list={d.logs.slice(0,6)}/></article>

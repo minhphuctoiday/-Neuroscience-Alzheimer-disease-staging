@@ -1,3 +1,4 @@
+import GpuPanel from './GpuPanel'
 import React,{useState,useEffect} from 'react'
 import {Activity,Database,ShieldCheck,RotateCw,HardDrive,Clock,Check} from 'lucide-react'
 
@@ -85,6 +86,7 @@ export default function Operations({api,backups=false,models}){
    </article>
    <article><div className="head"><h2>Giám sát máy chủ</h2>{status}</div>
     <Meter label="CPU" value={data.cpu}/><Meter label="RAM" value={data.ram}/>
+    <GpuPanel devices={data.gpus}/>
     <div className="opsRows">
      <div><span><Database/>PostgreSQL</span><b>{size(data.db.bytes)} · {data.db.images} ảnh</b></div>
      <div><span><HardDrive/>Ổ đĩa trống</span><b>{size(data.free)}</b></div>
