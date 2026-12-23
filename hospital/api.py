@@ -111,6 +111,7 @@ class Patient(BaseModel):
     year:int=Field(ge=1900,le=time.localtime().tm_year)
     note:str=Field(max_length=2000,default='')
 class Settings(BaseModel):
+    screen_fold:int=Field(default=0,ge=0,le=4)
     fold:int=Field(ge=0,le=4)
     model:str
     viewpatients:bool
@@ -173,7 +174,7 @@ def logout(request:Request,response:Response,u=Depends(me)):
 @app.get('/api/state')
 def state(u=Depends(me)):
     with db() as c:
-        settings=c.execute('select model,fold,viewpatients from settings').fetchone()
+        settings=c.execute('select model,fold,screen_fold,viewpatients from settings').fetchone()
         doc=u['role']=='doctor'
         st=dict(user=u,settings=settings,patients=[],studies=[],users=[],logs=[])
         st['counts']=c.execute('''select (select count(*) from patients) patients,
@@ -218,8 +219,8 @@ def account(id:int,v:Account,u=Depends(admin)):
 def settings(v:Settings,u=Depends(admin)):
     reject(v.model in inference.ARCH,'Mô hình không hợp lệ',400)
     with db() as c:
-        c.execute('update settings set model=%s,fold=%s,viewpatients=%s',(v.model,v.fold,v.viewpatients))
-        log(c,u,'Cập nhật cấu hình',f'{v.model} · fold {v.fold} · xem hồ sơ {v.viewpatients}')
+        c.execute('update settings set model=%s,fold=%s,screen_fold=%s,viewpatients=%s',(v.model,v.fold,v.screen_fold,v.viewpatients))
+        log(c,u,'Cập nhật cấu hình',f'V2 fold {v.screen_fold} · V3 {v.model} · fold {v.fold} · xem hồ sơ {v.viewpatients}')
     return True
 busy=Lock()
 # The inference lock permits one active study per local server.
@@ -240,6 +241,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
     reject((sample==-1 and 0<len(files)<=128),'Chọn 1–128 ảnh hợp lệ.',400)
     with db() as c:
         reject(c.execute('select id from patients where id=%s',(patient,)).fetchone(),'Không tìm thấy hồ sơ',404)
+        screen_fold=c.execute('select screen_fold from settings where id=1').fetchone().get('screen_fold',0)
     reject(0<=start<=2048 and 0<=count<=128,'Phạm vi lát cắt không hợp lệ.',400)
     raw=[];maps=[];result=None
     if files:
@@ -274,7 +276,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
                 raise HTTPException(422, 'Không đọc được chuỗi ảnh.') from exc
             try:
                 active_progress = (u['id'], job, 3)
-                result,maps=inference.analyze(raw,model,fold,gray=gray)
+                result,maps=inference.analyze_pair(raw,model,fold,screen_fold,gray=gray)
                 del gray
                 result['input']=source
                 result['elapsed_ms']=round((time.perf_counter()-tick)*1000)
@@ -292,7 +294,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
     with db() as c:
         s=c.execute('insert into studies(patient,author,sample,net,total,result) values(%s,%s,%s,%s,%s,%s) returning id',(patient,u['id'],sample,net,len(raw) or 1,Jsonb(result) if result else None)).fetchone()['id']
         if raw:c.cursor().executemany('insert into images values(%s,%s,%s)',[(s,i,b) for i,b in enumerate(raw+maps)])
-        log(c,u,'Phân tích '+model if raw else 'Mở mẫu 4 mức','MRI-'+str(s))
+        log(c,u,'V2 Mean MIL + V3 '+model if raw else 'Mở mẫu 4 mức','MRI-'+str(s))
         return s
 @app.get('/api/images/{study}/{idx}')
 def image(study:int,idx:int,u=Depends(doctor)):

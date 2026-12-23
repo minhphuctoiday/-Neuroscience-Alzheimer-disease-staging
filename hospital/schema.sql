@@ -6,7 +6,8 @@ create table if not exists sessions(
  token text primary key,uid integer not null references users,expires timestamptz not null
 );
 create table if not exists settings(id int primary key,model text,fold int,viewpatients boolean);
-insert into settings values(1,'attn_mil',0,false) on conflict do nothing;
+alter table settings add column if not exists screen_fold int not null default 0 check(screen_fold between 0 and 4);
+insert into settings(id,model,fold,viewpatients) values(1,'attn_mil',0,false) on conflict do nothing;
 create table if not exists patients(id serial primary key,name text not null,year integer,sex text,note text);
 create table if not exists studies(
  id serial primary key,patient int references patients,author int references users,created timestamptz default now(),

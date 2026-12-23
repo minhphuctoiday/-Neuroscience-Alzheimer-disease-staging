@@ -55,3 +55,24 @@
  .modelChoices{grid-template-columns:1fr}
  .cdrStudy{max-width:100px;white-space:normal}
 }
+
+.dualBox{display:grid;gap:4px;margin:12px 0;padding:12px 15px;border:1px solid #b1dbd7;border-left:4px solid #087c74;border-radius:10px;background:#f0faf8;color:#154e50;font-size:14px;line-height:1.45;break-inside:avoid}
+.dualBox strong{border-top:1px solid #acd5ce;padding-top:5px}
+.dualBox.reviewPair{background:#fff6e5;border-color:#da9b36;color:#79420a}
+.dualBox.reviewPair strong{border-color:#edcf95}
+.mriReport .dualBox{display:flex;flex-wrap:wrap;gap:3px 14px;font-size:inherit;padding:6px 10px;margin:5px 0}
+.mriReport .dualBox strong{width:100%}
+@media print{.mriReport .dualBox{font-size:9pt;color:#111;line-height:1.15}}
+.dark .findings .dualBox{background:#123938;color:#c2f5eb;border-color:#379589}
+.dark .findings .dualBox.reviewPair{background:#402f1b;color:#ffe0a5;border-color:#d8a34b}
+.dark .findings .dualBox small,.dark .findings .dualBox b,.dark .findings .dualBox strong{color:inherit}
+@media print{
+ article.mriReport{line-height:1.22}
+ article.mriReport h2{margin:6px 0;font-size:16pt}
+ article.mriReport h3{margin:6px 0 3px;padding-bottom:2px}
+ .mriReport .mrQR.summary svg{width:46mm;height:46mm}
+ .mriReport .stageScores{margin:4px 0}
+ .mriReport .stageScores>div{grid-template-columns:220px 1fr 64px;margin:2px 0}
+ .mriReport .mrEnd{margin-top:8px;padding-top:6px}
+ .mriReport>.reportSlice .mrImages img{height:35mm}
+}

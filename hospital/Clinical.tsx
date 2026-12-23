@@ -49,7 +49,12 @@ export function Metrics({names,settings}){
  const models={...names,age:'Chỉ dùng tuổi (tham chiếu)'}
  const t=data[key]
  const pct=n=>(100*n).toFixed(1)+'%'
- return <><article className="metrics">
+ return <><article><h2>V2 · Mean MIL · Sàng lọc CDR &gt; 0</h2>
+ <p>OASIS-1 · 225 người · 5 fold · Ngưỡng riêng theo fold</p>
+ <div className="dualBox"><b>Độ nhạy 82,72% · Độ đặc hiệu 64,58%</b>
+ <span>Phát hiện 46/58 ca CDR 0,5 và 21/23 ca CDR ≥ 1. Cảnh báo nhầm 51/144 ca CDR 0.</span>
+ <small>Kết quả Kaggle theo người. Ứng dụng phân tích từng chuỗi ảnh.</small></div></article>
+ <article className="metrics">
   <div className="head"><h2>Result V3 · OASIS-1 · {t.n} người</h2>
    <select aria-label="Mô hình đánh giá" value={key} onChange={e=>choose(e.target.value)}>{Object.keys(models).map(k=><option key={k} value={k}>{models[k]}</option>)}</select>
   </div>
@@ -83,7 +88,7 @@ export function Progress({job,api}){
   return()=>{alive=false;clearInterval(tick);clearTimeout(timer)}
  },[job])
  return <article className="pipeline" role="status"><ScanLine/><h2>Đang phân tích MRI · {seconds}s</h2>
-  {['Gửi dữ liệu','Đọc và chuẩn hóa ảnh','Kiểm tra chất lượng chuỗi ảnh','Phân tầng CDR · Result V3'].map((label,i)=>
+  {['Gửi dữ liệu','Đọc và chuẩn hóa ảnh','Kiểm tra chất lượng chuỗi ảnh','Sàng lọc V2 và phân tầng V3'].map((label,i)=>
    <p key={i} className={i===step?'current':''}>{i<step?'✓ ':i===step?'● ':'○ '}{label}</p>)}
  </article>
 }

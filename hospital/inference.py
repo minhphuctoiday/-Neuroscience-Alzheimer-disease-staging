@@ -1,4 +1,6 @@
-"""OASIS-1 CDR3, one MRI series per request. Kaggle source 4ea1967."""
+"""OASIS-1 binary screening and CDR3, one MRI series per request. Kaggle source 4ea1967."""
+import csv, zipfile
+from concurrent.futures import ThreadPoolExecutor
 import os, sys, io, json, threading, gc, logging
 from pathlib import Path
 from functools import lru_cache
@@ -128,3 +130,59 @@ def analyze(raw,key,fold,*,gray=None,mode=None):
         result,maps=_run(gray,key,fold,'cpu')
         result['fallback']=reason
         return result,maps
+
+
+@lru_cache(1)
+def screening_model(fold):
+    """Rebuild V2 with its binary labels, not the current three-class defaults."""
+    from pipeline.config import load_config, with_sections
+    from pipeline.models.factory import load_mil_checkpoint
+    if fold not in range(5):
+        raise ValueError('Invalid V2 fold')
+    run = 'mean_mil_noclahe_s42'
+    with zipfile.ZipFile(ROOT/'result2.zip') as archive:
+        rows = csv.DictReader(archive.read('outputs/oasis1/cv5/pooled/predictions/'+run+'.csv').decode().splitlines())
+        thresholds = {float(row['threshold']) for row in rows if int(row['fold']) == fold}
+        if len(thresholds) != 1 or not 0 <= min(thresholds) <= 1:
+            raise ValueError('Invalid V2 threshold')
+        buf = io.BytesIO(archive.read(f'weights/oasis1/cv5/fold{fold}/{run}.pt'))
+    base = load_config(ROOT/'configs/oasis1.yaml')
+    binary = with_sections(base, {'data': {'classes': ['NonDemented', 'Demented'],
+                                          'positive_class': 'Demented'}}, sections=('data',))
+    model, _, cfg = load_mil_checkpoint(buf, binary, 'cpu')
+    if cfg.model.name != 'mean_mil' or model.head != 'softmax':
+        raise ValueError('Invalid V2 checkpoint')
+    return model, cfg, thresholds.pop()
+
+
+def screen(gray, fold):
+    import numpy as np
+    import torch
+    from pipeline.preprocessing.transforms import SlicePreprocessor, to_model_tensor
+    model, cfg, threshold = screening_model(fold)
+    prep = SlicePreprocessor(cfg.preprocessing)
+    norm = cfg.preprocessing.normalize
+    with torch.inference_mode():
+        # Pool all slice embeddings as one scan, with bounded CPU memory.
+        parts = []
+        for start in range(0, len(gray), 8):
+            images = np.stack([prep(g)[0] for g in gray[start:start+8]])
+            parts.append(model.encode_slices(to_model_tensor(images, norm.mean, norm.std)))
+        mask = torch.ones((1, len(gray)), dtype=torch.bool)
+        logits = model.pool_and_classify(torch.cat(parts), mask)['logits']
+        score = float(logits.softmax(-1)[0, 1])
+    if not 0 <= score <= 1:
+        raise ValueError('Invalid screening score')
+    return dict(version='v2', key='mean_mil', device='cpu', fold=fold,
+                score=score, threshold=threshold, positive=score >= threshold)
+
+
+def analyze_pair(raw, key, fold, screen_fold, *, gray, mode=None):
+    import torch
+    torch.set_num_threads(min(4, os.cpu_count() or 1))
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix='screening') as pool:
+        pending = pool.submit(screen, gray, screen_fold)
+        result, maps = analyze(raw, key, fold, gray=gray, mode=mode)
+        result['screening'] = pending.result()
+    result['agreement'] = result['screening']['positive'] == (result['level'] > 0)
+    return result, maps

@@ -54,7 +54,7 @@ def save(c):
                 with c.cursor().copy(f'COPY {table} TO STDOUT (FORMAT BINARY)') as source, out.open(table,'w',force_zip64=True) as dest:
                     for row in source:
                         dest.write(row)
-            out.writestr('manifest.json',json.dumps(dict(format=FORMAT,counts=counts)))
+            out.writestr('manifest.json',json.dumps(dict(format=FORMAT,counts=counts,screen_fold=True)))
         with tmp.open('rb') as stream:
             target.with_suffix('.sig').write_text(digest(stream), encoding='ascii')
         tmp.replace(target)
@@ -81,7 +81,8 @@ def load(c,name,*,temporary):
             else:
                 c.execute('TRUNCATE sessions,users,settings,patients,studies,images,events RESTART IDENTITY')
             for table in TABLES:
-                with data.open(table) as f, c.cursor().copy(f'COPY {table} FROM STDIN (FORMAT BINARY)') as dest:
+                target = 'settings(id,model,fold,viewpatients)' if table=='settings' and not manifest.get('screen_fold') else table
+                with data.open(table) as f, c.cursor().copy(f'COPY {target} FROM STDIN (FORMAT BINARY)') as dest:
                     while chunk := f.read(1024*1024):
                         dest.write(chunk)
                 actual = c.execute(f'SELECT count(*) AS n FROM {table}').fetchone()['n']

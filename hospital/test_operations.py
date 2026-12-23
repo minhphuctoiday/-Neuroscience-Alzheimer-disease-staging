@@ -85,6 +85,8 @@ class Imports(unittest.TestCase):
             with patch.object(api,'db',return_value=MagicMock(__enter__=lambda self:db)):
                 api.study(patient=1,sample=-1,net=0,files=files,model=key,fold=0,u={'id':1,'name':'Demo'})
             saved=next(c.args[1][-1].obj for c in db.execute.call_args_list if 'insert into studies' in c.args[0])
+            self.assertEqual(saved['screening']['key'],'mean_mil')
+            self.assertEqual(saved['agreement'],saved['screening']['positive']==(saved['level']>0))
             self.assertEqual(saved['key'],key)
             self.assertEqual(saved['version'],'cdr3')
             self.assertEqual(len(saved['scores']),3)

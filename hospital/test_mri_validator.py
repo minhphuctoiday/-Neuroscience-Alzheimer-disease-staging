@@ -29,7 +29,7 @@ class Screening(unittest.TestCase):
         self.addCleanup(mock.stop)
 
     def test_reject_before_analysis_and_write(self):
-        with patch.object(inference, 'analyze') as model:
+        with patch.object(inference, 'analyze_pair') as model:
             for data, status in [(b'invalid',400), (BLANK,422), (SAMPLE.read_bytes(),422)]:
                 self.db.reset_mock()
                 with self.assertRaises(HTTPException) as caught:
@@ -74,7 +74,7 @@ class Screening(unittest.TestCase):
             validator.check_series([raw[0],other_size])
 
     def test_duplicate_blocks_entire_request(self):
-        with patch.object(inference, 'analyze') as model:
+        with patch.object(inference, 'analyze_pair') as model:
             with self.assertRaises(HTTPException) as caught:
                 submit(SAMPLE.read_bytes(), SAMPLE.read_bytes())
             self.assertEqual(caught.exception.status_code, 422)
@@ -92,7 +92,8 @@ class Screening(unittest.TestCase):
         conn = self.db.return_value.__enter__.return_value
         insert = next(call for call in conn.execute.call_args_list if 'insert into studies' in call.args[0])
         result = insert.args[1][-1].obj
-        self.assertNotIn('screening',result)
+        self.assertEqual(result['screening']['version'],'v2')
+        self.assertNotIn('method',result['screening'])
         self.assertEqual(len(result['scores']),3)
 
 

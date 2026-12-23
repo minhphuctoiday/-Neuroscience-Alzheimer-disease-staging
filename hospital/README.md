@@ -12,7 +12,13 @@ Nếu đây là lần đầu cài từ Git, làm theo phần “Kiến trúc và
 
 Không gửi thư mục private cho người khác. Thư mục này có mật khẩu khởi tạo dạng rõ, khóa truy cập cơ sở dữ liệu, dữ liệu ảnh, cache, nhật ký và kết quả kiểm thử. Dịch vụ web chỉ phục vụ dist/ và các API. PostgreSQL lưu dữ liệu trên ổ đĩa cục bộ, không cấu hình mã hóa ổ đĩa. Mật khẩu tài khoản trong PostgreSQL được băm Argon2. Không đưa dịch vụ lên Internet. Tất cả tài khoản bác sĩ dùng chung danh sách hồ sơ. Ca MRI chỉ thuộc về bác sĩ tạo ca.
 
-## Demo V3
+## Demo V2 và V3
+
+Giữ result2.zip nguyên tệp ở gốc repository. V2 dùng Mean MIL, lấy trọng số và ngưỡng theo fold từ archive Kaggle. V2 chạy CPU song song với V3 (tự chọn GPU/CPU). Chỉ lưu ca mới khi cả hai nhánh thành công. Trong Quản lý mô hình, đặt riêng fold V2 và V3 theo cột fold trong từng tệp pooled/predictions. Khi tải ảnh, bác sĩ chọn mô hình V3. Các bản đồ nhiệt chỉ thuộc V3.
+
+V2 so điểm với ngưỡng để phân biệt CDR 0 và CDR > 0. V3 chọn nhóm có xác suất lớn nhất độc lập với V2. Bất đồng khi chỉ một nhánh dự đoán CDR 0. Không gộp điểm, không dự báo bệnh trong tương lai. Chọn QR kèm kết quả AI để đưa tóm tắt cả hai nhánh vào mã.
+
+Chạy .venv/Scripts/python.exe compare_pair.py từ hospital để so với Kaggle trên demo_mri. Kết quả từng chuỗi có thể khác kết quả tổng hợp nhiều lần chụp của cùng một người.
 
 Chọn bệnh nhân rồi tải 1–128 lát MRI cùng chuỗi, tổng dưới 99 MB. Hỗ trợ PNG, JPEG, DICOM MR đơn khung không nén và NIfTI-1 3D. Người dùng xác nhận loại ảnh. Hệ thống chỉ kiểm tra định dạng và chất lượng kỹ thuật. Chọn một trong bốn mô hình. Admin cấu hình fold mặc định.
 
