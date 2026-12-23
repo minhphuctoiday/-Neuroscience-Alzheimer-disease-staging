@@ -1,0 +1,5 @@
+ .gpuCard{margin:15px 0;padding:14px;border-radius:12px;background:#edf7fa}
+ .gpuCard h3{font-size:14px;line-height:1.45;overflow-wrap:anywhere;color:#103852;margin:0 0 10px}
+ .gpuCard progress{display:block;width:100%;accent-color:#007f86}
+ .gpuCard .sensor{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;font-size:13px}
+ .gpuCard .sensor b{font-variant-numeric:tabular-nums}

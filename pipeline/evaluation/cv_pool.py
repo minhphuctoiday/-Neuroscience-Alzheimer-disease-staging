@@ -22,6 +22,10 @@ threshold chosen on that fold's VALIDATION patients only. This module only reads
               - the AUC restricted to the age range where both classes exist.
 These age analyses are fixed here, before any fold has been run; they are not tuned on the results.
 
+With 3+ ordered classes there is no threshold: each patient's decision is its most probable class, and the pooled
+statistics are those of pipeline.evaluation.multiclass (balanced accuracy, weighted kappa, cumulative / adjacent AUCs,
+age-adjusted "any dementia" AUC, paired differences against the age-only reference), plus their per-fold values.
+
 Outputs in paths.cv_summary_dir: cv_comparison.json / .csv / .md and predictions/<run>.csv (one row per patient,
 with its fold).
 """
@@ -35,11 +39,11 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 
 from pipeline.config import Cfg, load_config
 from pipeline.data.split import read_split
+from pipeline.evaluation import multiclass as mc
+from pipeline.evaluation.multiclass import AGE_ONLY
 from pipeline.evaluation.patient_eval import (CI_KEYS, _strat_indices, age_only_baseline, binary_metrics,
                                               choose_threshold, holm, paired_auc_difference, residual_age_check)
 from pipeline.utils import file_md5, read_json, write_json
-
-AGE_ONLY = "age_only (reference)"
 
 
 class CVError(RuntimeError):
@@ -72,8 +76,19 @@ def load_fold(cfg: Cfg) -> dict:
     summary = read_json(comparison_path(cfg))
     _require(summary["split_md5"] == file_md5(cfg.path("split_csv")),
              f"fold {k}: the runs were evaluated on another split file than the current one")
-    pos = list(cfg.data.classes).index(cfg.data.positive_class)
     pred_dir = cfg.path("output_dir") / "evaluation" / "predictions"
+    k_classes = len(cfg.data.classes)
+    if k_classes > 2:
+        _require(summary.get("classes") == list(cfg.data.classes),
+                 f"fold {k}: evaluated for classes {summary.get('classes')}, the config has {list(cfg.data.classes)}")
+        preds = {name: pd.read_csv(pred_dir / f"{name}_test.csv", dtype={"patient_id": str})
+                 for name in summary["models"]}
+        age = mc.age_only_probs(split_df, k_classes)
+        if age is not None:
+            preds[AGE_ONLY] = (age[age["split"] == "test"][["patient_id", "y_true"] + mc.prob_columns(k_classes)]
+                               .reset_index(drop=True))
+        return {"fold": k, "split": split_df, "preds": preds}
+    pos = list(cfg.data.classes).index(cfg.data.positive_class)
     preds = {}
     for name, res in summary["runs"].items():
         df = pd.read_csv(pred_dir / f"{name}_test.csv", dtype={"patient_id": str})
@@ -120,8 +135,14 @@ def pool_folds(folds: list[dict]) -> tuple[dict, pd.DataFrame]:
             parts.append(d.assign(fold=f["fold"]))
         df = pd.concat(parts, ignore_index=True).sort_values("patient_id").reset_index(drop=True)
         _require(df["patient_id"].is_unique, f"{name}: a patient is predicted in several folds")
-        _require(set(df["y_true"]) <= {0, 1}, f"{name}: y_true must be 0/1")
-        df["pred"] = (df["p_pos"] >= df["threshold"]).astype(int)
+        if "threshold" in df:     # 2 classes: y_true = 1 for the positive class, decision from the fold's threshold
+            _require(set(df["y_true"]) <= {0, 1}, f"{name}: y_true must be 0/1")
+            df["pred"] = (df["p_pos"] >= df["threshold"]).astype(int)
+        else:                     # 3+ ordered classes: y_true = class index, decision = most probable class
+            _require(bool((df["y_true"].to_numpy() == df["patient_id"].map(label).to_numpy()).all()),
+                     f"{name}: y_true differs from the class index of the split file")
+            df["pred"] = df[sorted((c for c in df if c.startswith("p_") and c[2:].isdigit()),
+                                   key=lambda c: int(c[2:]))].to_numpy().argmax(1)
         df["age"] = df["patient_id"].map(pos["age"])
         pooled[name] = df
     first = next(iter(pooled.values()))
@@ -250,6 +271,51 @@ def pooled_summary(pooled: dict, split_ref: pd.DataFrame, cfg: Cfg) -> dict:
     return out
 
 
+def pooled_summary_multiclass(pooled: dict, split_ref: pd.DataFrame, cfg: Cfg) -> dict:
+    """3+ ordered classes: multiclass.summarize on the pooled patients, plus the primary metrics of every fold."""
+    classes = list(cfg.data.classes)
+    k = len(classes)
+    first = next(iter(pooled.values()))
+    y = first["y_true"].to_numpy(int)
+    age = first["age"].to_numpy(float)
+    has_age = not np.isnan(age).any()
+    bins = (split_ref.set_index("patient_id").loc[first["patient_id"], "age_bin"].astype(str).to_numpy()
+            if has_age else None)
+    probs = {n: mc.probs_of(df, k) for n, df in pooled.items()}
+    reference = AGE_ONLY if AGE_ONLY in pooled else None
+    out = mc.summarize(y, probs, age if has_age else None, bins, cfg.evaluation.bootstrap, cfg.seed, reference)
+    for n, df in pooled.items():
+        per_fold = {}
+        for f, g in df.groupby("fold"):
+            m = mc.metrics(g["y_true"], mc.probs_of(g, k))
+            per_fold[int(f)] = {key: m[key] for key in mc.PRIMARY}
+        vals = {key: np.array([v[key] for v in per_fold.values()], float) for key in mc.PRIMARY}
+        out["runs"][n]["per_fold"] = per_fold
+        out["runs"][n]["fold_mean"] = {key: float(np.nanmean(v)) if np.isfinite(v).any() else float("nan")
+                                       for key, v in vals.items()}
+        out["runs"][n]["fold_sd"] = {key: float(np.nanstd(v, ddof=1)) if np.isfinite(v).sum() > 1 else float("nan")
+                                     for key, v in vals.items()}
+    out.update({"classes": classes, "decision": "argmax", "reference": reference})
+    return out
+
+
+def _markdown_multiclass(summary: dict, n_folds: int) -> str:
+    classes = summary["classes"]
+    intro = ("Every patient is scored once, by a model that never saw them (pooled out-of-fold predictions). "
+             "The age-only reference is a logistic regression on each fold's TRAIN ages.")
+    text = mc.markdown(summary, classes, f"Pooled out-of-fold results ({n_folds} folds)", intro)
+    L = ["", "## Per fold (mean +- SD over folds; each fold's test set is small, so these vary a lot)", "",
+         "| run | " + " | ".join(f"{m} mean +- SD" for m in mc.PRIMARY) + " | " +
+         " | ".join(f"fold {f}" for f in sorted(next(iter(summary["runs"].values()))["per_fold"])) + " |",
+         "|---|" + "---|" * (len(mc.PRIMARY) + len(next(iter(summary["runs"].values()))["per_fold"]))]
+    for n, r in summary["runs"].items():
+        mean, sd = r["fold_mean"], r["fold_sd"]
+        cells = [f"{mean[m]:.3f} +- {sd[m]:.3f}" for m in mc.PRIMARY]
+        folds = [f"BA {v['balanced_accuracy']:.2f} / QWK {v['qwk']:.2f}" for _, v in sorted(r["per_fold"].items())]
+        L.append(f"| {n} | " + " | ".join(cells + folds) + " |")
+    return text + "\n".join(L) + "\n"
+
+
 # ---------------------------------------------------------------------------------------------------- output
 def _table(summary: dict) -> pd.DataFrame:
     rows = []
@@ -330,7 +396,8 @@ def cv_evaluate(files, overrides=(), log=print) -> dict:
     cfg = cfgs[0]
     folds = [load_fold(c) for c in cfgs]
     pooled, split_ref = pool_folds(folds)
-    summary = pooled_summary(pooled, split_ref, cfg)
+    multiclass = len(cfg.data.classes) > 2
+    summary = (pooled_summary_multiclass if multiclass else pooled_summary)(pooled, split_ref, cfg)
     summary["n_folds"] = len(cfgs)
     summary["split_md5_per_fold"] = {c.split.fold: file_md5(c.path("split_csv")) for c in cfgs}
     out_dir = cfg.path("cv_summary_dir")
@@ -338,6 +405,16 @@ def cv_evaluate(files, overrides=(), log=print) -> dict:
     for n, df in pooled.items():
         safe = n.replace(" ", "_").replace("(", "").replace(")", "")
         df.to_csv(out_dir / "predictions" / f"{safe}.csv", index=False)
+    if multiclass:
+        mc.table(summary, summary["classes"]).to_csv(out_dir / "cv_comparison.csv", index=False)
+        write_json(out_dir / "cv_comparison.json", summary)
+        (out_dir / "cv_comparison.md").write_text(_markdown_multiclass(summary, len(cfgs)), encoding="utf-8")
+        for n, r in summary["runs"].items():
+            m, ci = r["metrics"], r["ci95"]
+            log(f"[{n}] pooled bal.acc={m['balanced_accuracy']:.3f} {_fmt_ci(ci['balanced_accuracy'])} "
+                f"QWK={m['qwk']:.3f} {_fmt_ci(ci['qwk'])} AUC(any)={m['auc_any']:.3f} {_fmt_ci(ci['auc_any'])}")
+        log(f"saved {out_dir / 'cv_comparison.md'}")
+        return summary
     table = _table(summary)
     table.to_csv(out_dir / "cv_comparison.csv", index=False)
     write_json(out_dir / "cv_comparison.json", summary)

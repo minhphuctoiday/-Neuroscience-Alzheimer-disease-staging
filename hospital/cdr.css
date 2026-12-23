@@ -1,0 +1,57 @@
+/* CDR3: one visual vocabulary across upload, reader and research. */
+.cdrKicker{font-size:11px;text-transform:uppercase;letter-spacing:1.2px;font-weight:700;color:#007980}
+.cdrIntro{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,#0c2741,#095769);color:#fff;padding:22px 26px;border-radius:16px}
+.cdrIntro .cdrKicker{color:#92e9df}
+.cdrIntro h2{font-size:23px;color:white;margin:6px 0}
+.cdrIntro p{color:#d4edf6;font-size:13px;margin:3px 0}
+.cdrLegend{display:flex;flex-wrap:wrap;gap:10px}
+.cdrLegend>div{display:grid;gap:4px;color:#eaf9ff;background:#ffffff0d;padding:10px 13px;border-radius:10px;border:1px solid #ffffff29;font-size:12px}
+.cdrLegend b{color:#8df3e7;font-size:14px}
+.cdrLegend div:nth-child(2) b{color:#9fd2ff}
+.cdrLegend div:last-child b{color:#ffd095}
+.modelChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0}
+.modelChoices button{background:#f7fafc;color:#193954;padding:12px;text-align:left;display:grid;gap:5px;border-radius:10px;border:1px solid #d8e4ec}
+.modelChoices button[aria-pressed=true]{background:#e7faf7;border-color:teal;box-shadow:inset 3px 0 #00898c}
+.modelChoices small{font-size:12px;color:#50697e;line-height:1.45}
+.cdrMeta{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0;font-size:12px}
+.cdrMeta span,.versionTag{color:#007279;background:#ddf5f2;border-radius:6px;font-size:11px;font-weight:700;padding:4px 8px}
+.versionTag{white-space:nowrap}
+.cdrBars{display:flex;height:12px;border-radius:8px;overflow:hidden;background:#e6edf4;margin:20px 0 12px}
+.cdrBars i,.cdrDot{background:#008c89}
+.cdrBars i:nth-child(2),.cdrRow:nth-of-type(3) .cdrDot{background:#467aca}
+.cdrBars i:nth-child(3),.cdrRow:nth-of-type(4) .cdrDot{background:#ca7625}
+.cdrRow{display:flex;align-items:center;gap:8px;font-size:13px;margin:7px 0}
+.cdrDot{width:9px;height:9px;border-radius:50%}
+.cdrRow b{margin-left:auto;font-variant-numeric:tabular-nums}
+.cdrRow small{width:44px;text-align:right}
+@media screen{
+ .dark .versionTag{background:#14485b;color:#89f5dc}
+ .dark .findings .reading{font-size:22px;line-height:1.24;margin:12px 0 4px}
+ .dark .findings .stageScores{border-block:1px solid #28475b;padding:10px 0 14px}
+ .dark .stageScores>div{grid-template-columns:1fr auto;gap:4px;margin:10px 0}
+ .dark .stageScores progress{grid-row:2;grid-column:1/-1;height:7px}
+ .dark .stageScores b{grid-column:2;grid-row:1}
+ .dark .stageScores progress::-webkit-progress-bar{background:#28475b}
+ .dark .stageScores>div:not(.winning) progress::-webkit-progress-value{background:#7c9db6}
+ .dark .stageScores .winning progress::-webkit-progress-value{background:#4edcc8}
+ .dark .stageScores small{line-height:1.45}
+ .dark .findings .deviceLine{font-size:12px;color:#a8c7de;margin:8px 0;overflow-wrap:anywhere}
+ .metrics td,.metrics th{white-space:normal;min-width:60px}
+ .metrics .scroll{overflow:auto}
+ .metrics details{margin-block:14px}
+ .metrics td:not(:first-child){font-variant-numeric:tabular-nums;font-weight:600}
+ .metrics .metricRow strong{font-size:21px}
+ .metrics tbody tr:nth-child(2) td:first-child{font-weight:bold}
+ .cdrStudy{display:block;font-size:11px;color:#54738a;line-height:1.45;margin-top:4px}
+ .cdrHelp{border-left:3px solid #36cfc0;padding-left:10px;font-size:13px}
+ .cdrIntro .cdrLegend{flex:0 1 auto}
+}
+@media(max-width:570px){
+ .cdrIntro{padding:15px}
+ .cdrIntro h2{font-size:19px}
+ .cdrLegend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;width:100%}
+ .cdrLegend>div{padding:8px 5px;font-size:11px;align-content:start}
+ .cdrLegend b{font-size:12px}
+ .modelChoices{grid-template-columns:1fr}
+ .cdrStudy{max-width:100px;white-space:normal}
+}

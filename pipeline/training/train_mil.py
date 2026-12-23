@@ -2,7 +2,8 @@
 
     python -m pipeline train --config configs/oasis1.yaml --model attn_mil [--set preprocessing.use_clahe=true]
 
-Uses TRAIN patients to fit and VALIDATION patients for early stopping (patient-level AUC). The test split is never
+Uses TRAIN patients to fit and VALIDATION patients for early stopping (patient-level AUC; with 3+ ordered
+classes the mean of the cumulative AUCs P(y >= k)). The test split is never
 opened here (the guard would raise). Output: weights_dir/<run>.pt (+ .meta.json) and output_dir/runs/<run>/.
 """
 from __future__ import annotations
@@ -15,10 +16,11 @@ import numpy as np
 import pandas as pd
 import torch
 
-from pipeline.config import Cfg, run_name, save_resolved, section_hash
+from pipeline.config import Cfg, positive_index, run_name, save_resolved, section_hash
 from pipeline.constants import TRAIN, VAL
 from pipeline.data.datasets import BagDataset
 from pipeline.data.prepare import load_prepared
+from pipeline.evaluation import multiclass as mc
 from pipeline.evaluation.patient_eval import aggregate_bags, binary_metrics
 from pipeline.models.factory import build_mil_model, is_mil
 from pipeline.seed import seed_everything
@@ -34,7 +36,7 @@ def train_mil(cfg: Cfg, log=print):
     device = resolve_device(cfg.train.device)
     use_amp = amp_enabled(cfg.train.amp, device)
     classes = list(cfg.data.classes)
-    pos = classes.index(cfg.data.positive_class)
+    pos = positive_index(cfg)
     name = run_name(cfg)
     run_dir = cfg.path("output_dir") / "runs" / name
     ckpt_path = cfg.path("weights_dir") / f"{name}.pt"
@@ -64,7 +66,8 @@ def train_mil(cfg: Cfg, log=print):
         f"train patients={len(train_ds)} val bags={len(val_ds)} class weights={class_w}")
 
     base_meta = {"run": name, "kind": "mil", "model": cfg.model.name, "classes": classes,
-                 "positive_class": cfg.data.positive_class, "seed": cfg.seed, "split_md5": prepared.split_md5,
+                 "positive_class": cfg.data.positive_class, "label_scheme": cfg.data.label_scheme,
+                 "head": cfg.model.head, "seed": cfg.seed, "split_md5": prepared.split_md5,
                  "manifest_md5": prepared.manifest_md5, "preprocessing_hash": section_hash(cfg, "preprocessing"),
                  "use_clahe": bool(cfg.preprocessing.use_clahe), "amp": use_amp, "params": n_params,
                  "trainable_params": n_train, "env": environment()}
@@ -76,20 +79,27 @@ def train_mil(cfg: Cfg, log=print):
         done += tr["steps"]
         bags = predict_bags(model, val_loader, device, use_amp, len(classes), pos)
         pat = aggregate_bags(bags)
-        val = binary_metrics(pat["y_true"], pat["p_pos"], 0.5)
         val_loss = bag_log_loss(bags, len(classes))
-        monitor = val["roc_auc"] if np.isfinite(val["roc_auc"]) else -val_loss
+        if len(classes) == 2:
+            val = binary_metrics(pat["y_true"], pat["p_pos"], 0.5)
+            val_auc, extra = val["roc_auc"], {"val_bal_acc@0.5": val["balanced_accuracy"]}
+        else:  # ordered classes: mean cumulative AUC (smooth, threshold-free), argmax metrics for the record
+            val = mc.metrics(pat["label_idx"], mc.probs_of(pat, len(classes)))
+            val_auc = mc.cumulative_auc(pat["label_idx"], mc.probs_of(pat, len(classes)))
+            extra = {"val_bal_acc": val["balanced_accuracy"], "val_qwk": val["qwk"]}
+        monitor = val_auc if np.isfinite(val_auc) else -val_loss
         improved = monitor > best + 1e-6
-        row = {"epoch": epoch, "train_loss": tr["loss"], "val_bag_loss": val_loss, "val_auc": val["roc_auc"],
-               "val_bal_acc@0.5": val["balanced_accuracy"], "lr_head": optimizer.param_groups[0]["lr"],
-               "seconds": round(time.perf_counter() - t0, 1), "best": improved}
+        row = {"epoch": epoch, "train_loss": tr["loss"], "val_bag_loss": val_loss, "val_auc": val_auc, **extra,
+               "lr_head": optimizer.param_groups[0]["lr"], "seconds": round(time.perf_counter() - t0, 1),
+               "best": improved}
         history.append(row)
         pd.DataFrame(history).to_csv(run_dir / "history.csv", index=False)
         log(f"[{name}] epoch {epoch}: train_loss={tr['loss']:.4f} val_loss={val_loss:.4f} "
-            f"val_auc={val['roc_auc']:.4f} ({row['seconds']}s){' *' if improved else ''}")
+            f"val_auc={val_auc:.4f} ({row['seconds']}s){' *' if improved else ''}")
         if improved:
             best, best_epoch, bad = monitor, epoch, 0
-            meta = {**base_meta, "epoch": epoch, "val_patient_metrics@0.5": val, "val_bag_loss": val_loss,
+            meta = {**base_meta, "epoch": epoch, "val_patient_metrics": val, "val_monitor": val_auc,
+                    "val_bag_loss": val_loss,
                     "created": datetime.datetime.now().isoformat(timespec="seconds")}
             save_checkpoint(ckpt_path, model, cfg.to_dict(), meta)
             write_json(ckpt_path.with_suffix(".meta.json"), {**meta, "config": cfg.to_dict(),

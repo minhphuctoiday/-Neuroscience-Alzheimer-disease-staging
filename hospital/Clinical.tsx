@@ -1,6 +1,7 @@
 import React,{useEffect,useState} from 'react'
 import {Search,ScanLine,ChevronRight} from 'lucide-react'
-import data from './data.js'
+import data from './metrics3.json'
+const labels=['Không sa sút','Rất nhẹ','Nhẹ đến trung bình']
 
 export function SearchPanel({routes,close}){
  const [query,set]=useState('')
@@ -26,9 +27,8 @@ export function ActivityPanel({studies}){
   return {label,list:studies.filter(s=>new Date(s.created)>=start&&new Date(s.created)<end)}
  })
  const max=Math.max(1,...bins.map(b=>b.list.length)),all=bins.flatMap(b=>b.list)
- const binary=all.filter(s=>typeof s.result?.positive==='boolean'&&s.result.key!=='stage4')
- const pos=binary.filter(s=>s.result.positive).length
- const ratio=binary.length?100*pos/binary.length:0
+ const v3=all.filter(s=>s.result?.version==='cdr3')
+ const counts=labels.map((_,i)=>v3.filter(s=>s.result.level===i).length)
  return <div className="dash trends">
   <article><div className="head"><h2>Ca tiếp nhận · {all.length}</h2><select aria-label="Khoảng thống kê" value={days} onChange={e=>change(+e.target.value)}>
    <option value={7}>7 ngày</option><option value={30}>30 ngày</option><option value={365}>12 tháng</option>
@@ -37,30 +37,33 @@ export function ActivityPanel({studies}){
    <i style={{height:Math.max(2,list.length/max*70)+'%',opacity:list.length?1:.18}}>{list.length>0&&<b>{list.length}</b>}</i>
    <small>{days===7||i%(months?3:6)===0?label:''}</small>
   </div>)}</div></article>
-  <article><h2>Dự đoán nhị phân</h2><div className="distribution">
-   <div className="ring" style={{background:binary.length?'conic-gradient(#008c95 '+ratio+'%,#87a6c6 0)':'#dfe9ee'}}><b>{binary.length}</b></div>
-   <div><p>Nhóm có sa sút · <b>{pos}</b></p><p>Nhóm không sa sút · <b>{binary.length-pos}</b></p></div>
-  </div><small>Chỉ tính ca dùng mô hình OASIS trong kỳ.</small></article>
+  <article><h2>Phân tầng CDR · {v3.length} ca V3</h2>
+   <div className="cdrBars" aria-hidden="true">{counts.map((n,i)=><i key={i} style={{width:100*n/(v3.length||1)+'%'}}/>)}</div>
+   {labels.map((l,i)=><div key={l} className="cdrRow"><i className="cdrDot"/>{l}<b>{counts[i]} ca</b><small>{v3.length?Math.round(100*counts[i]/v3.length)+'%':'—'}</small></div>)}
+   <small>Dự đoán trong kỳ · Loại trừ hồ sơ phiên bản trước.</small></article>
  </div>
 }
 
 export function Metrics({names,settings}){
- const [key,choose]=useState(settings.model),[fold,setFold]=useState(-1)
- const model=data[key],t=fold<0?model.pooled:model.folds[fold].test
- const {tp,tn,fp,fn}=t.confusion
- const pct=n=>Number.isFinite(n)?(100*n).toFixed(1)+'%':'—'
- return <article className="metrics">
-  <div className="head"><h2>OASIS-1 · {t.n} người kiểm thử</h2>
-   <select aria-label="Mô hình đánh giá" value={key} onChange={e=>choose(e.target.value)}>{Object.keys(names).map(k=><option key={k} value={k}>{names[k]}</option>)}</select>
-   <select aria-label="Tập đánh giá" value={fold} onChange={e=>setFold(+e.target.value)}><option value={-1}>Gộp 5 fold</option>
-   {model.folds.map((_,i)=><option key={i} value={i}>Fold {i}</option>)}</select>
+ const [key,choose]=useState(settings.model)
+ const models={...names,age:'Chỉ dùng tuổi (tham chiếu)'}
+ const t=data[key]
+ const pct=n=>(100*n).toFixed(1)+'%'
+ return <><article className="metrics">
+  <div className="head"><h2>Result V3 · OASIS-1 · {t.n} người</h2>
+   <select aria-label="Mô hình đánh giá" value={key} onChange={e=>choose(e.target.value)}>{Object.keys(models).map(k=><option key={k} value={k}>{models[k]}</option>)}</select>
   </div>
-  <div className="metricRow">{[['Accuracy',pct(t.accuracy)],['Precision',pct(tp/(tp+fp))],['Recall',pct(t.sensitivity)],['F1-score',pct(t.f1)],['ROC-AUC',t.roc_auc.toFixed(3)]].map(([label,value])=><div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
-  <details><summary>Đúng {tn+tp} · Sai {fp+fn} — Xem ma trận nhầm lẫn</summary>
-   <table><thead><tr><th>Nhãn thực</th><th>Dự đoán âm</th><th>Dự đoán dương</th></tr></thead>
-   <tbody><tr><td>Âm</td><td>{tn}</td><td>{fp}</td></tr><tr><td>Dương</td><td>{fn}</td><td>{tp}</td></tr></tbody></table>
+  <p>Dự đoán ngoài mẫu gộp 5 fold, mỗi người tính một lần. App phân tích từng chuỗi riêng.</p>
+  <div className="metricRow">{[['Accuracy',pct(t.accuracy)],['Balanced accuracy',pct(t.balanced_accuracy)],['Macro-F1',t.macro_f1.toFixed(3)],['QWK',t.qwk.toFixed(3)],['AUC có sa sút',t.auc_any.toFixed(3)]].map(([label,v])=><div key={label}><small>{label}</small><strong>{v}</strong></div>)}</div>
+  <p>Khoảng tin cậy 95% của balanced accuracy · {t.ci.map(pct).join(' – ')}</p>
+  <details open><summary>Ma trận nhầm lẫn · Hàng là nhãn thực, cột là dự đoán</summary>
+   <div className="scroll"><table><thead><tr><th>Nhãn thực</th>{labels.map(l=><th key={l}>{l}</th>)}<th>Recall</th></tr></thead>
+   <tbody>{labels.map((l,i)=><tr key={l}><td>{l}</td>{t.confusion[i].map((n,j)=><td key={j}>{n}</td>)}<td>{pct(t.recall_per_class[i])}</td></tr>)}</tbody></table></div>
   </details>
- </article>
+  <p>Recall nhóm rất nhẹ · {pct(t.recall_per_class[1])}. Kết quả nghiên cứu không xác nhận chẩn đoán Alzheimer.</p>
+ </article><article><h2>Đối chiếu mô hình</h2><div className="scroll"><table><thead><tr><th>Mô hình</th><th>Balanced accuracy</th><th>Macro-F1</th><th>QWK</th></tr></thead>
+ <tbody>{Object.keys(models).map(k=><tr key={k}><td><button className="link" onClick={()=>choose(k)}>{models[k]}</button></td><td>{pct(data[k].balanced_accuracy)}</td><td>{data[k].macro_f1.toFixed(3)}</td><td>{data[k].qwk.toFixed(3)}</td></tr>)}</tbody></table></div>
+ <h2>{models[key]} · Balanced accuracy từng fold</h2><div className="stageScores">{Object.keys(t.folds).map(i=><div key={i}><span>Fold {i}</span><progress value={t.folds[i].balanced_accuracy} max={1}/><b>{pct(t.folds[i].balanced_accuracy)}</b></div>)}</div></article></>
 }
 
 export function Progress({job,api}){
@@ -80,7 +83,7 @@ export function Progress({job,api}){
   return()=>{alive=false;clearInterval(tick);clearTimeout(timer)}
  },[job])
  return <article className="pipeline" role="status"><ScanLine/><h2>Đang phân tích MRI · {seconds}s</h2>
-  {['Gửi dữ liệu','Đọc và chuẩn hóa ảnh','Kiểm tra MRI · OpenCV + MobileNetV3','Chạy mô hình và tạo kết quả'].map((label,i)=>
+  {['Gửi dữ liệu','Đọc và chuẩn hóa ảnh','Kiểm tra chất lượng chuỗi ảnh','Phân tầng CDR · Result V3'].map((label,i)=>
    <p key={i} className={i===step?'current':''}>{i<step?'✓ ':i===step?'● ':'○ '}{label}</p>)}
  </article>
 }

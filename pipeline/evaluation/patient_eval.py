@@ -21,10 +21,17 @@ from pipeline.constants import TRAIN
 
 
 def aggregate_bags(bags: pd.DataFrame) -> pd.DataFrame:
-    """bag-level rows (patient_id, y_true, p_pos, ...) -> one row per patient: mean probability of its bags."""
-    agg = bags.groupby("patient_id", sort=True).agg(y_true=("y_true", "first"), p_pos=("p_pos", "mean"),
-                                                     n_bags=("p_pos", "size"))
+    """bag-level rows (patient_id, y_true, p_pos, [label_idx, p_0..p_{K-1}]) -> one row per patient: mean
+    probabilities of its bags."""
+    spec = {"y_true": ("y_true", "first"), "p_pos": ("p_pos", "mean"), "n_bags": ("p_pos", "size")}
+    if "label_idx" in bags:
+        spec["label_idx"] = ("label_idx", "first")
+    for c in sorted((c for c in bags.columns if c.startswith("p_") and c[2:].isdigit()), key=lambda c: int(c[2:])):
+        spec[c] = (c, "mean")
+    agg = bags.groupby("patient_id", sort=True).agg(**spec)
     consistent = bags.groupby("patient_id")["y_true"].nunique().max() == 1
+    if "label_idx" in bags:
+        consistent = consistent and bags.groupby("patient_id")["label_idx"].nunique().max() == 1
     if not consistent:
         raise ValueError("a patient has bags with different labels")
     return agg.reset_index()

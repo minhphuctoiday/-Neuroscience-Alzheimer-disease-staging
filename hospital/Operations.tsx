@@ -76,7 +76,7 @@ export default function Operations({api,backups=false,models}){
  </>
  const peak=Math.max(1,...data.daily.map(v=>v.total))
  const total=data.counts.reduce((n,v)=>n+v.total,0),done=data.counts.reduce((n,v)=>n+v.done,0)
- const sc=data.screening,model=data.four
+ const sc=data.analysis||{accepted:0,rejected:0,failed:0}
  return <>
   <div className="opsGrid">
    <article><div className="head"><h2>Ca tiếp nhận trong 7 ngày</h2><b>{data.daily.reduce((a,v)=>a+v.total,0)} ca</b></div>
@@ -97,13 +97,11 @@ export default function Operations({api,backups=false,models}){
    <article><div className="head"><h2>Hoạt động mô hình</h2><a className="link" href="#models">Cấu hình</a></div>
     <div className="opsRows">{data.counts.map(v=><div key={v.model}><span>{models[v.model]||'Ca mẫu có sẵn'}</span><b>{v.total} ca</b></div>)}</div>
     <div className="opsNotice">Từ khi khởi động · {sc.accepted} lượt phân tích thành công · {sc.rejected} bị từ chối · {sc.failed} lỗi<br/>Lần thành công gần nhất · {sc.last_ms==null?'Chưa có':(sc.last_ms/1000).toFixed(2)+' giây'}</div>
-    <small>Bộ lọc MRI · {data.validator?'Có tệp':'Thiếu tệp'} / OASIS · {data.weights?'Có tệp':'Thiếu tệp'}</small>
+    <small>OASIS-1 · {data.checkpoints??0}/20 tệp trọng số V3</small>
    </article>
-   <article><div className="head"><h2>Nghiên cứu bốn mức</h2><span className="tag blue">{model?.version||'Chưa có'}</span></div>
-    {model&&<><p>{model.source} · {model.train} ảnh huấn luyện · {model.test} ảnh kiểm thử</p>
-    <div className="opsScores"><div><strong>{(model.accuracy*100).toFixed(2)}%</strong>Accuracy</div><div><strong>{model.macro_f1.toFixed(3)}</strong>Macro-F1</div></div>
-    {model.screened&&<p>Qua bộ lọc {model.screened.accepted}/{model.screened.total} ảnh. Phân loại đúng {model.screened.correct}/{model.screened.accepted} ảnh được nhận.</p>}
-    <small>Đánh giá theo ảnh. Chưa xác minh tách tập theo bệnh nhân.</small></>}
+   <article><h2>Phân tầng CDR · V3</h2><p>225 người · Kiểm định chéo 5 fold</p>
+    <div className="opsScores"><div><strong>144</strong>Không sa sút</div><div><strong>58</strong>Rất nhẹ</div><div><strong>23</strong>Nhẹ – vừa</div></div>
+    <a className="link" href="#research">Đánh giá mô hình</a>
    </article>
   </div>
   <article className="head opsLink"><div><h2>Sao lưu và khôi phục</h2><small>{data.backups.length?'Bản gần nhất · '+new Date(data.backups[0].created*1000).toLocaleString('vi-VN'):'Chưa có bản sao trên máy'}</small></div><a className="sec" href="#backups">Quản lý bản sao</a></article>

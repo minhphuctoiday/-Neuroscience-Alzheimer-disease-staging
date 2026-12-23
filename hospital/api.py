@@ -18,7 +18,7 @@ from argon2.exceptions import VerificationError
 from pydantic import BaseModel,Field,ConfigDict
 from launch import connection,runtime
 import inference
-import mri_validator, medical_files, stage4, snapshots
+import mri_validator, medical_files, snapshots
 # Only the primary admin is renamed on startup. Other accounts keep their names.
 ADMIN_NAME = "Lưu Văn Hùng"
 
@@ -52,7 +52,6 @@ async def lifespan(app):
                     f.write(email+'    '+pw+'\n')
             for i,n in enumerate(['Mẫu A','Mẫu B','Mẫu C','Mẫu D','Mẫu E']):
                 p=c.execute('insert into patients(name,year,sex,note) values(%s,%s,%s,%s) returning id',(n,1956+i*3,['Nam','Nữ'][i%2],'Hồ sơ giả lập để thử giao diện')).fetchone()
-                c.execute("insert into studies(patient,author,sample) values(%s,(select id from users where role='doctor'),%s)",(p['id'],i))
         sync_admin_name(c)
     yield
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
@@ -237,8 +236,8 @@ def progress(job: str, u=Depends(doctor)):
 @app.post('/api/studies')
 def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Form('attn_mil'),fold:int=Form(0),files:list[UploadFile]=File(default=[]),u=Depends(doctor),start:Annotated[int,Form()]=0,count:Annotated[int,Form()]=0,job:Annotated[str,Form(max_length=64)]=''):
     global active_progress
-    reject((model in inference.ARCH or model=='stage4') and 0<=fold<=4 and net in (0,1),'Chọn lại mô hình.',400)
-    reject((0<=sample<8 and not files) or (sample==-1 and 0<len(files)<=128),'Chọn 1–128 ảnh hoặc một mẫu.',400)
+    reject(model in inference.ARCH and 0<=fold<=4 and net in (0,1),'Chọn lại mô hình.',400)
+    reject((sample==-1 and 0<len(files)<=128),'Chọn 1–128 ảnh hợp lệ.',400)
     with db() as c:
         reject(c.execute('select id from patients where id=%s',(patient,)).fetchone(),'Không tìm thấy hồ sơ',404)
     reject(0<=start<=2048 and 0<=count<=128,'Phạm vi lát cắt không hợp lệ.',400)
@@ -249,7 +248,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
         try:
             try:
                 active_progress = (u['id'], job, 1)
-                imported=medical_files.read(files,start,count or (1 if model=='stage4' else 0))
+                imported=medical_files.read(files,start,count)
             except medical_files.Invalid as exc:
                 raise HTTPException(422,str(exc)) from exc
             if imported:
@@ -265,26 +264,20 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
                     except (OSError,ValueError,Image.DecompressionBombError):
                         raise HTTPException(400,f'Ảnh số {position} không hợp lệ, chỉ nhận PNG và JPEG.')
                 source=dict(format='PNG/JPEG',count=len(raw))
-            reject(model!='stage4' or len(raw)==1,'Mô hình bốn mức chỉ nhận một lát cắt.',422)
             try:
                 active_progress = (u['id'], job, 2)
-                screening,gray,features = mri_validator.validate(
-                    raw, None if imported else [file.filename for file in files], return_inputs=True)
+                gray = mri_validator.check_series(raw, None if imported else [file.filename for file in files])
             except mri_validator.Rejected as exc:
                 raise HTTPException(422, str(exc)) from exc
             except Exception as exc:
-                logging.exception('MRI input screening failed')
-                raise HTTPException(503, 'Bộ lọc MRI chưa sẵn sàng. Đã dừng phân tích. Kiểm tra trọng số mri_validator.pth và nhật ký máy chủ.') from exc
+                logging.exception('Input processing failed')
+                raise HTTPException(422, 'Không đọc được chuỗi ảnh.') from exc
             try:
                 active_progress = (u['id'], job, 3)
-                if model=='stage4':
-                    result,maps=stage4.predict(raw,features=features)
-                else:
-                    result,maps=inference.analyze(raw,model,fold,gray=gray)
-                del gray,features
+                result,maps=inference.analyze(raw,model,fold,gray=gray)
+                del gray
                 result['input']=source
                 result['elapsed_ms']=round((time.perf_counter()-tick)*1000)
-                result['screening'] = screening
             except Exception:
                 logging.exception('Inference failed')
                 raise HTTPException(503,'Không thể chạy mô hình. Kiểm tra cấu hình, tệp trọng số và nhật ký máy chủ.')
@@ -343,19 +336,13 @@ def monitor(u=Depends(admin)):
             LEFT JOIN studies s ON s.created::date=day::date GROUP BY day ORDER BY day""").fetchall()
         counts=c.execute("""SELECT coalesce(result->>'key','sample') AS model,count(*) AS total,
              count(*) FILTER(WHERE stage=2) AS done FROM studies GROUP BY 1 ORDER BY 2 DESC""").fetchall()
-    try:
-        metrics=dict(stage4.load()[2])
-        report=stage4.WEIGHTS.with_name('screened.json')
-        if report.exists() and report.stat().st_mtime>=stage4.WEIGHTS.stat().st_mtime:
-            import json
-            metrics['screened']=json.loads(report.read_text(encoding='utf8'))
-    except Exception:
-        metrics=None
+    checkpoints=sum((inference.WEIGHTS/f'fold{fold}'/(key+'_noclahe_s42'+('.ubj' if key=='xgb' else '.pt'))).is_file()
+                    for fold in range(5) for key in inference.ARCH)
     return dict(gpus=gpu_snapshot(),cpu=psutil.cpu_percent(interval=.1),ram=psutil.virtual_memory().percent,
         free=shutil.disk_usage(runtime).free,uptime=int(time.monotonic()-started),
-        busy=busy.locked(),db=info,daily=daily,counts=counts,screening=dict(observations),
-        backups=snapshots.inventory(),four=metrics,
-        validator=mri_validator.WEIGHTS.is_file(),weights=(inference.ROOT/'result2.zip').is_file())
+        busy=busy.locked(),db=info,daily=daily,counts=counts,analysis=dict(observations),
+        backups=snapshots.inventory(),checkpoints=checkpoints)
+
 
 
 class Restore(BaseModel):

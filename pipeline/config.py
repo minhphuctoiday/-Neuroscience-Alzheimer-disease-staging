@@ -4,11 +4,12 @@
     cfg.train.epochs            -> 5
     cfg.path("data_root")       -> absolute Path
 
-- A file may start from another one with `_base_: other.yaml` (relative to that file).
+- A file may start from another one with `_base_: other.yaml` (relative to that file); a file is applied once even if
+  several --config files lead to it, in the order of its first appearance.
 - Every key set by an overlay or by --set must already exist in the base chain, except below the free-form mappings
   listed in `_free_form_` (e.g. data.class_map): a typo stops the run instead of being silently ignored.
 - Values given with --set are parsed as YAML (so 5 -> int, true -> bool, [1, 2] -> list); "1e-5" -> float.
-- Paths in `paths:` are resolved against the repository root; `{seed}`, `{fold}`, `{n_folds}` are replaced
+- Paths in `paths:` are resolved against the repository root; `{seed}`, `{fold}`, `{n_folds}`, `{labels}` are replaced
   (kfold: one split file, one output_dir and one weights_dir per fold, see _resolve_paths).
 """
 from __future__ import annotations
@@ -16,6 +17,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 from pathlib import Path
 
 import yaml
@@ -77,7 +79,7 @@ class Cfg:
 
 
 # ---------------------------------------------------------------------------------------------------- loading
-def _read_chain(path: Path, seen=()) -> list[dict]:
+def _read_chain(path: Path, seen=()) -> list[tuple[Path, dict]]:
     path = Path(path).resolve()
     if path in seen:
         raise ConfigError(f"circular _base_ in {path}")
@@ -88,7 +90,7 @@ def _read_chain(path: Path, seen=()) -> list[dict]:
     chain = []
     if data.get("_base_"):
         chain = _read_chain(path.parent / data["_base_"], seen + (path,))
-    return chain + [data]
+    return chain + [(path, data)]
 
 
 def _merge(base: dict, over: dict, free: set, prefix: str = "", strict: bool = True) -> dict:
@@ -147,14 +149,15 @@ def _join(base: str, sub: str) -> str:
 
 
 def _resolve_paths(d: dict) -> None:
-    """Resolve `paths:` against the repository root; placeholders {seed}, {fold}, {n_folds}.
+    """Resolve `paths:` against the repository root; placeholders {seed}, {fold}, {n_folds}, {labels}
+    ({labels} = data.label_scheme, so runs with different label definitions never share a split file or a folder).
 
     With split.method = kfold, every fold is a run of its own: split_csv becomes paths.split_csv_kfold, output_dir and
     weights_dir get the sub-folder paths.cv_subdir (cache_dir stays shared), and paths.cv_summary_dir (pooled
     out-of-fold results) is added.
     """
     split = d["split"]
-    fmt = {"seed": d["seed"], "fold": split["fold"], "n_folds": split["n_folds"]}
+    fmt = {"seed": d["seed"], "fold": split["fold"], "n_folds": split["n_folds"], "labels": d["data"]["label_scheme"]}
     paths = d.get("paths", {})
     for key, value in paths.items():
         if value is None:
@@ -172,9 +175,14 @@ def load_config(files, overrides=()) -> Cfg:
     files = list(files) if not isinstance(files, (str, Path)) else [files]
     if not files:
         raise ConfigError("give at least one --config file")
-    chain = []
+    chain, loaded = [], set()
     for f in files:
-        chain += _read_chain(Path(f))
+        for path, layer in _read_chain(Path(f)):
+            # a file already applied is not applied again: with `--config oasis1 --config binary --config kaggle`,
+            # the `_base_: oasis1.yaml` of kaggle.yaml must not undo binary.yaml
+            if path not in loaded:
+                loaded.add(path)
+                chain.append(layer)
     base = {k: v for k, v in chain[0].items() if k not in _META_KEYS}
     free = set()
     for layer in chain:
@@ -197,8 +205,15 @@ def _validate(d: dict) -> None:
     unknown = sorted(set(data["class_map"].values()) - set(classes))
     if unknown:
         raise ConfigError(f"data.class_map maps to {unknown}, which are not in data.classes")
-    if data["positive_class"] not in classes:
+    if len(classes) == 2 and data["positive_class"] not in classes:
         raise ConfigError(f"data.positive_class {data['positive_class']!r} is not in data.classes")
+    if len(classes) > 2 and data["positive_class"] not in (None, *classes):
+        raise ConfigError(f"data.positive_class must be null or one of data.classes, got {data['positive_class']!r}")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", str(data["label_scheme"])):
+        raise ConfigError(f"data.label_scheme is used in file names: letters, digits, _ and - only, got "
+                          f"{data['label_scheme']!r}")
+    if d["model"]["head"] not in ("softmax", "ordinal"):
+        raise ConfigError(f"model.head must be softmax or ordinal, got {d['model']['head']!r}")
     s = d["split"]
     if not (0 < s["test_frac"] < 1 and 0 < s["val_frac"] < 1):
         raise ConfigError("split.test_frac and split.val_frac must be in (0, 1)")
@@ -240,3 +255,11 @@ def with_sections(cfg: Cfg, run_config: dict, sections=("preprocessing", "model"
             d[s] = copy.deepcopy(run_config[s])
     d["seed"] = run_config.get("seed", d["seed"])
     return Cfg(d)
+
+
+def positive_index(cfg: Cfg) -> int:
+    """Index of the class whose probability is `p_pos`: data.positive_class with 2 classes; with more (ordered)
+    classes, positive_class if given, else the last (most severe) class."""
+    classes = list(cfg.data.classes)
+    pos = cfg.data.positive_class
+    return classes.index(pos) if pos is not None else len(classes) - 1

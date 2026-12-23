@@ -50,7 +50,7 @@
  .metricRow strong{display:block;color:#016771;font-size:22px}
  .metrics summary{cursor:pointer;color:#006e76}
  .metrics table{margin-top:14px}
- .metrics tbody tr:first-child td:nth-child(2),.metrics tbody tr:last-child td:last-child{background:#d6f5ed}
+ .metrics tbody tr:first-child td:nth-child(2),.metrics tbody tr:nth-child(2) td:nth-child(3),.metrics tbody tr:last-child td:nth-child(4){background:#d6f5ed}
  .visit{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:15px;padding:10px 16px;border-left:3px solid teal;background:#f4f9fb;border-radius:6px}
  .visit input{width:18px;height:18px;accent-color:teal}
  .visit a{font-weight:bold;color:#00747a}

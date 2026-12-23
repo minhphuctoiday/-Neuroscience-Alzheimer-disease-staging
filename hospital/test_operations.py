@@ -13,7 +13,7 @@ from psycopg import sql
 import nibabel as nib
 from pydicom.dataset import FileDataset,FileMetaDataset
 from pydicom.uid import MRImageStorage,ExplicitVRLittleEndian,generate_uid
-import api,medical_files,snapshots,stage4
+import api,medical_files,snapshots
 from launch import connection
 
 ROOT=Path(__file__).resolve().parent
@@ -78,18 +78,19 @@ class Imports(unittest.TestCase):
 
     def test_inference(self):
         for files,key in [([make_dcm(0),make_dcm(1)],'attn_mil'),
-                          ([upload(gzip.compress(nii()),'x.nii.gz')],'stage4'),
-                          ([upload(SAMPLES[0].read_bytes(),'x.jpg')],'stage4')]:
+                          ([upload(gzip.compress(nii()),'x.nii.gz')],'mean_mil'),
+                          ([upload(SAMPLES[0].read_bytes(),'x.jpg')],'mean_mil')]:
             db=MagicMock()
             db.execute.return_value.fetchone.return_value={'id':123}
             with patch.object(api,'db',return_value=MagicMock(__enter__=lambda self:db)):
                 api.study(patient=1,sample=-1,net=0,files=files,model=key,fold=0,u={'id':1,'name':'Demo'})
             saved=next(c.args[1][-1].obj for c in db.execute.call_args_list if 'insert into studies' in c.args[0])
             self.assertEqual(saved['key'],key)
-            if key=='stage4':
-                self.assertAlmostEqual(sum(saved['scores']),1,places=5)
-                self.assertEqual(saved['level'],np.argmax(saved['scores']))
-            else:
+            self.assertEqual(saved['version'],'cdr3')
+            self.assertEqual(len(saved['scores']),3)
+            self.assertAlmostEqual(sum(saved['scores']),1,places=5)
+            self.assertEqual(saved['level'],np.argmax(saved['scores']))
+            if key=='attn_mil':
                 self.assertEqual(len(saved['attention']),2)
 
 

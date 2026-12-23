@@ -30,8 +30,7 @@ class Screening(unittest.TestCase):
 
     def test_reject_before_analysis_and_write(self):
         with patch.object(inference, 'analyze') as model:
-            for data, status in [(b'invalid',400), (BLANK,422), ((ROOT/'public/logo.png').read_bytes(),400),
-                                 (next((ROOT/'local-artifacts/mri-data/photos').iterdir()).read_bytes(),422)]:
+            for data, status in [(b'invalid',400), (BLANK,422), (SAMPLE.read_bytes(),422)]:
                 self.db.reset_mock()
                 with self.assertRaises(HTTPException) as caught:
                     submit(SAMPLE.read_bytes(), data)
@@ -42,12 +41,10 @@ class Screening(unittest.TestCase):
             model.assert_not_called()
 
     def test_missing_weights_block_analysis(self):
-        with patch.object(validator,'load_validator',side_effect=FileNotFoundError), \
-                patch.object(inference,'analyze') as model, self.assertLogs(level='ERROR'):
+        with patch.object(inference,'load',side_effect=FileNotFoundError), self.assertLogs(level='ERROR'):
             with self.assertRaises(HTTPException) as caught:
                 submit(SAMPLE.read_bytes())
             self.assertEqual(caught.exception.status_code,503)
-            model.assert_not_called()
 
     def test_duplicate_changed_name_or_encoding(self):
         original = SAMPLE.read_bytes()
@@ -57,7 +54,7 @@ class Screening(unittest.TestCase):
             im.save(buf, format='JPEG', quality=95)
         for duplicate in [original, converted, buf.getvalue()]:
             with self.assertRaisesRegex(validator.Rejected, 'trùng'):
-                validator.validate([original, duplicate])
+                validator.check_series([original, duplicate])
 
     def test_mixed_and_blurred(self):
         from PIL import ImageFilter
@@ -65,16 +62,16 @@ class Screening(unittest.TestCase):
         self.assertEqual(len(paths), 3)
         raw = [p.read_bytes() for p in paths]
         with self.assertRaisesRegex(validator.Rejected, 'mã chuỗi'):
-            validator.validate(raw, [p.name for p in paths])
+            validator.check_series(raw, [p.name for p in paths])
         with self.assertRaisesRegex(validator.Rejected, 'ngoài nhóm'):
-            validator.validate(raw)
+            validator.check_series(raw)
         with Image.open(SAMPLE) as im:
             blur = inference.png(im.filter(ImageFilter.GaussianBlur(6)))
             other_size = inference.png(im.resize((180,180)))
         with self.assertRaisesRegex(validator.Rejected, 'quá mờ'):
-            validator.validate([blur])
+            validator.check_series([blur])
         with self.assertRaisesRegex(validator.Rejected, 'kích thước'):
-            validator.validate([raw[0],other_size])
+            validator.check_series([raw[0],other_size])
 
     def test_duplicate_blocks_entire_request(self):
         with patch.object(inference, 'analyze') as model:
@@ -87,16 +84,16 @@ class Screening(unittest.TestCase):
     def test_demo(self):
         for folder in sorted((ROOT.parent/'demo_mri').glob('OAS1_*')):
             data = [p.read_bytes() for p in sorted(folder.glob('*.jpg'))]
-            result = validator.validate(data)
-            self.assertEqual(result['count'],len(data))
+            result = validator.check_series(data)
+            self.assertEqual(len(result),len(data))
 
     def test_end_to_end_with_mock_database(self):
         self.assertEqual(submit(SAMPLE.read_bytes()),12)
         conn = self.db.return_value.__enter__.return_value
         insert = next(call for call in conn.execute.call_args_list if 'insert into studies' in call.args[0])
         result = insert.args[1][-1].obj
-        self.assertEqual(result['screening']['count'],1)
-        self.assertIn('score',result)
+        self.assertNotIn('screening',result)
+        self.assertEqual(len(result['scores']),3)
 
 
 if __name__ == '__main__':

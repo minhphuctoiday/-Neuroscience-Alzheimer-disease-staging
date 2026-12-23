@@ -55,9 +55,13 @@ def age_report(split_df: pd.DataFrame, cfg: Cfg) -> dict:
         part = split_df if s == "all" else split_df[split_df["split"] == s]
         stats = {lab: {"n": int(len(g)), "mean": float(g["age"].mean()), "sd": float(g["age"].std(ddof=1))
                        if len(g) > 1 else 0.0} for lab, g in part.groupby("label")}
-        others = [lab for lab in labels if lab != pos]
-        smd = age_smd(part.loc[part["label"] == pos, "age"], part.loc[part["label"].isin(others), "age"])
-        out[s] = {"by_label": stats, "smd_positive_vs_rest": smd}
+        if len(labels) == 2:
+            others = [lab for lab in labels if lab != pos]
+            smd = age_smd(part.loc[part["label"] == pos, "age"], part.loc[part["label"].isin(others), "age"])
+            out[s] = {"by_label": stats, "smd_positive_vs_rest": smd}
+        else:   # ordered classes: every impaired class (index >= 1) against the first one
+            smd = age_smd(part.loc[part["label_idx"] >= 1, "age"], part.loc[part["label_idx"] == 0, "age"])
+            out[s] = {"by_label": stats, "smd_impaired_vs_first": smd}
     return out
 
 

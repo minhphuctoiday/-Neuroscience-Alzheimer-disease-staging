@@ -24,3 +24,10 @@ outputs/
 /result2.zip
 /demo_mri/
 /demo_mri.zip
+
+/result3.zip
+/result3/
+
+# Local OASIS research split tables (contain subject-level data)
+/splits/oasis1_cdr3_*.csv
+/splits/oasis1_binary_*.csv

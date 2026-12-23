@@ -48,10 +48,16 @@ def make_loader(ds, batch_size: int, shuffle: bool, cfg, collate=collate_bags) -
 
 
 def make_optimizer(model, tcfg) -> torch.optim.Optimizer:
+    """AdamW: head (lr_head), backbone (lr_backbone), and the cut-points of an ordinal head (lr_cutpoints, no weight
+    decay: they are class offsets, like biases; see heads.OrdinalHead)."""
     backbone, head = model.param_groups()
-    groups = [{"params": head, "lr": tcfg.lr_head, "name": "head"}]
+    cut = model.cutpoint_parameters() if hasattr(model, "cutpoint_parameters") else []
+    cut_ids = {id(p) for p in cut}
+    groups = [{"params": [p for p in head if id(p) not in cut_ids], "lr": tcfg.lr_head, "name": "head"}]
     if backbone:
         groups.append({"params": backbone, "lr": tcfg.lr_backbone, "name": "backbone"})
+    if cut:
+        groups.append({"params": cut, "lr": tcfg.lr_cutpoints, "weight_decay": 0.0, "name": "cutpoints"})
     return torch.optim.AdamW(groups, weight_decay=tcfg.weight_decay)
 
 

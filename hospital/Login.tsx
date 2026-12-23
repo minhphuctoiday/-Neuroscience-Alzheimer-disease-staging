@@ -67,7 +67,7 @@ export default function Login({signIn,initialError,clearError}){
    <section className="loginArt" aria-label="Giới thiệu hệ thống">
     <div className="researchLabel"><ScanLine/>CHẨN ĐOÁN HÌNH ẢNH</div>
     <div className="brainArt" aria-hidden="true"/>
-    <div className="loginIntro"><h2>Phân tích MRI não</h2><p>Hỗ trợ nghiên cứu bệnh Alzheimer qua ảnh cộng hưởng từ và bản đồ giải thích của mô hình AI.</p></div>
+    <div className="loginIntro"><h2>Phân tầng CDR từ MRI não</h2><p>Nghiên cứu chẩn đoán sớm và phân tầng mức độ bệnh Alzheimer từ ảnh MRI · OASIS-1</p></div>
    </section>
    <article className="auth">
     <img src="/logo.png?v=uppercase" className="hospitalLogo" alt="BỆNH VIỆN ĐẠI HỌC QUỐC GIA"/>
