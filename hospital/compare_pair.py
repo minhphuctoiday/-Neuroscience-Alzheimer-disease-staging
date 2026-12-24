@@ -8,13 +8,13 @@ import numpy as np
 from pipeline.preprocessing.transforms import SlicePreprocessor, to_model_tensor
 
 
-def compare():
+def compare(models=('attn_mil', 'xgb')):
     with zipfile.ZipFile(app.ROOT/'result2.zip') as z:
-        data = z.read('outputs/oasis1/cv5/pooled/predictions/mean_mil_noclahe_s42.csv')
+        data = z.read('outputs/oasis1/cv5/pooled/predictions/attn_mil_noclahe_s42.csv')
         refs = {r['patient_id']: r for r in csv.DictReader(data.decode().splitlines())}
     for fold in range(5):
         app.screening_model(fold)
-    for key in ('xgb', 'attn_mil'):
+    for key in models:
         folder = app.ROOT/'result3/outputs/oasis1_cdr3/cv5/pooled/predictions'
         with (folder/(key+'_noclahe_s42.csv')).open() as f:
             stages = {r['patient_id']: r for r in csv.DictReader(f)}

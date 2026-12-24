@@ -139,7 +139,7 @@ def screening_model(fold):
     from pipeline.models.factory import load_mil_checkpoint
     if fold not in range(5):
         raise ValueError('Invalid V2 fold')
-    run = 'mean_mil_noclahe_s42'
+    run = 'attn_mil_noclahe_s42'
     with zipfile.ZipFile(ROOT/'result2.zip') as archive:
         rows = csv.DictReader(archive.read('outputs/oasis1/cv5/pooled/predictions/'+run+'.csv').decode().splitlines())
         thresholds = {float(row['threshold']) for row in rows if int(row['fold']) == fold}
@@ -150,7 +150,7 @@ def screening_model(fold):
     binary = with_sections(base, {'data': {'classes': ['NonDemented', 'Demented'],
                                           'positive_class': 'Demented'}}, sections=('data',))
     model, _, cfg = load_mil_checkpoint(buf, binary, 'cpu')
-    if cfg.model.name != 'mean_mil' or model.head != 'softmax':
+    if cfg.model.name != 'attn_mil' or model.head != 'softmax':
         raise ValueError('Invalid V2 checkpoint')
     return model, cfg, thresholds.pop()
 
@@ -173,7 +173,7 @@ def screen(gray, fold):
         score = float(logits.softmax(-1)[0, 1])
     if not 0 <= score <= 1:
         raise ValueError('Invalid screening score')
-    return dict(version='v2', key='mean_mil', device='cpu', fold=fold,
+    return dict(version='v2', key='attn_mil', device='cpu', fold=fold,
                 score=score, threshold=threshold, positive=score >= threshold)
 
 

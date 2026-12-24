@@ -162,7 +162,7 @@ function Screening({r}){
  const v=r.screening
  return <section className={'dualBox'+(r.agreement?'':' reviewPair')}>
   <b>V2 · Sàng lọc sớm · {binaryLabel(v)}</b>
-  <span>Mean MIL · Fold {v.fold} · CPU</span>
+  <span>{names[v.key]} · Fold {v.fold} · CPU</span>
   <span>Điểm {percent(v.score)} {v.positive?'≥':'<'} ngưỡng {percent(v.threshold)}</span>
   <small>Điểm mô hình, không phải nguy cơ mắc Alzheimer.</small>
   <strong>{agreementText(r)}</strong>
@@ -207,7 +207,7 @@ function Create(){
  {format==='DICOM'&&<p className="my-3">DICOM MR đơn khung, không nén. Các lát được sắp theo tọa độ. Dùng ảnh đã ẩn danh.</p>}
  </>:null}</article>
  <article><h2>3. Phân tích song song</h2>
- <div className="dualBox"><b>V2 · Sàng lọc sớm</b><span>Mean MIL · Fold {d.settings.screen_fold} · CPU</span><small>Phân biệt CDR 0 và CDR &gt; 0</small></div>
+ <div className="dualBox"><b>V2 · Sàng lọc sớm</b><span>Attention MIL · Fold {d.settings.screen_fold} · CPU</span><small>Phân biệt CDR 0 và CDR &gt; 0</small></div>
  <h3>V3 · Chọn mô hình phân tầng</h3>
  <StudyModel {...{m,M,f}}/>
  <button className="btn wide disabled:opacity-50 disabled:cursor-not-allowed" disabled={!ready} onClick={submit}><ScanLine/>{files.length?'Phân tích MRI · V2 + V3':!pid?'Chưa chọn hồ sơ':'Chưa chọn ảnh'}</button></article></div>
@@ -354,7 +354,7 @@ function Report({s,mode,draft}){
  const selection:number[]=p.slices??[0],weights=weightsFor(s)
  const classification=r?.version==='cdr3'?'CDR dự đoán · V3':r?.key==='stage4'?'Mức dự đoán thử nghiệm':r?'Phân nhóm AI':'Mức độ AI dự đoán (ảnh mẫu)'
  const codes=['Mã hồ sơ bệnh nhân: BN-'+s.patient,'Mã phiếu: MRI-'+id]
- const summary=mode==='summary'?[...codes,'Hoàn tất: '+when(s.updated),...(screened(r)?['V2 Mean MIL · Fold '+r.screening.fold+' · '+binaryLabel(r.screening),agreementText(r)]:[]),classification+': '+resultText(s),
+ const summary=mode==='summary'?[...codes,'Hoàn tất: '+when(s.updated),...(screened(r)?['V2 '+names[r.screening.key]+' · Fold '+r.screening.fold+' · '+binaryLabel(r.screening),agreementText(r)]:[]),classification+': '+resultText(s),
   'Mô hình: '+model,...(r?.version==='cdr3'?[cdrCode[r.level]+' · Fold '+r.fold]:[]),'Lát chính: '+(selection[0]+1),'Chỉ dùng cho nghiên cứu. Không thay thế chẩn đoán của bác sĩ.']:codes
  const captions=!hasCam(s)?['Ảnh MRI gốc']:['Ảnh MRI gốc','Grad-CAM','Grad-CAM++']
  const group=(i:number)=><div className="reportSlice" key={i}>
@@ -373,7 +373,7 @@ function Report({s,mode,draft}){
    {mode!=='off'&&<figure className={'mrQR '+mode}><QRCodeSVG value={summary.join('\n')} level="M" marginSize={4} size={184} title="Mã QR ngoại tuyến"/><figcaption>{mode==='summary'?'Quét QR xem tóm tắt':'Mã hồ sơ và mã phiếu'}</figcaption></figure>}
   </div>
   <h3>Kỹ thuật phân tích</h3>
-  <div>Phân tích ảnh cộng hưởng từ (MRI) não bằng <strong>{screened(r)?'V2 Mean MIL và V3 ':''}{model}</strong>. {r?.key==='stage4'?r.source+' · '+r.version+' · 1 lát cắt.':r?'OASIS-1 · Fold '+r.fold+' · '+s.total+' lát cắt.':'Ảnh mẫu #'+ids[s.sample]+' · Phân loại 4 mức độ.'}</div>
+  <div>Phân tích ảnh cộng hưởng từ (MRI) não bằng <strong>{screened(r)?'V2 '+names[r.screening.key]+' và V3 ':''}{model}</strong>. {r?.key==='stage4'?r.source+' · '+r.version+' · 1 lát cắt.':r?'OASIS-1 · Fold '+r.fold+' · '+s.total+' lát cắt.':'Ảnh mẫu #'+ids[s.sample]+' · Phân loại 4 mức độ.'}</div>
   {r?.input&&<div>Nguồn ảnh · {sourceLabel(r)}</div>}
   {r?.screening&&!screened(r)&&<div>Đã qua bộ lọc đầu vào · {r.screening.count}/{s.total} ảnh · {r.screening.method}</div>}
   <h3>Kết quả phân tích</h3><Screening r={r}/>
@@ -397,7 +397,7 @@ function Admin(){
  <Cards links={['#users',s.viewpatients?'#patients':'#access','#logs','#models']} items={[[Users,'Tài khoản',d.users.length,d.users.filter(u=>u.active).length+' đang bật'],[Database,'Hồ sơ',d.counts.patients,'PostgreSQL'],[ScanLine,'Ca MRI',d.counts.total,d.counts.pending+' ca chưa hoàn tất'],[Layers,'Mô hình MRI',4,'OASIS-1 · CDR 3 nhóm']]}/>
  <Operations api={api} models={modelNames}/>
  <div className="dash"><article><div className="head"><h2>Gần đây</h2><a href="#logs" className="link">Xem nhật ký</a></div><LogList list={d.logs.slice(0,6)}/></article>
- <article><h2>Cấu hình hiện tại</h2><div className="result">V2 · Mean MIL · Fold {s.screen_fold}<br/>V3 mặc định<strong>{names[s.model]}</strong>Fold {s.fold}</div><p>Admin xem danh sách bệnh nhân · {s.viewpatients?'Bật':'Tắt'}</p><div className="footrow"><a className="link" href="#access">Phân quyền <ArrowRight/></a></div></article></div></>
+ <article><h2>Cấu hình hiện tại</h2><div className="result">V2 · Attention MIL · Fold {s.screen_fold}<br/>V3 mặc định<strong>{names[s.model]}</strong>Fold {s.fold}</div><p>Admin xem danh sách bệnh nhân · {s.viewpatients?'Bật':'Tắt'}</p><div className="footrow"><a className="link" href="#access">Phân quyền <ArrowRight/></a></div></article></div></>
 }
 function AccountForm({u=null}:any){
  const {send}=ctx()
@@ -416,7 +416,7 @@ function Access(){
 function Models(){
  const {d,send}=ctx(),[m,M]=use(d.settings.model),[f,F]=use(d.settings.fold),[sf,SF]=use(d.settings.screen_fold)
  return <><article><div className="head"><h2>Cấu hình mặc định</h2></div>
- <label>V2 · Mean MIL · Sàng lọc<select aria-label="Fold V2" value={sf} onChange={e=>SF(+e.target.value)}>{[0,1,2,3,4].map(i=><option key={i} value={i}>Fold {i}</option>)}</select></label>
+ <label>V2 · Attention MIL · Sàng lọc<select aria-label="Fold V2" value={sf} onChange={e=>SF(+e.target.value)}>{[0,1,2,3,4].map(i=><option key={i} value={i}>Fold {i}</option>)}</select></label>
  <p>Hai phiên bản chia fold riêng. Khi đối chiếu Kaggle, chọn đúng fold kiểm thử của từng phiên bản.</p>
  <div className="head"><b>V3 · Phân tầng</b><ModelsInput {...{m,M,f,F}}/><button className="btn" onClick={()=>send('settings',{...d.settings,model:m,fold:f,screen_fold:sf})}>Lưu cấu hình</button></div>
  <p>Hiện tại · V2 Fold {d.settings.screen_fold} · V3 {names[d.settings.model]} · Fold {d.settings.fold}</p>

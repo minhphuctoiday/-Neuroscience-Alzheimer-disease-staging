@@ -14,7 +14,7 @@ Không gửi thư mục private cho người khác. Thư mục này có mật kh
 
 ## Demo V2 và V3
 
-Giữ result2.zip nguyên tệp ở gốc repository. V2 dùng Mean MIL, lấy trọng số và ngưỡng theo fold từ archive Kaggle. V2 chạy CPU song song với V3 (tự chọn GPU/CPU). Chỉ lưu ca mới khi cả hai nhánh thành công. Trong Quản lý mô hình, đặt riêng fold V2 và V3 theo cột fold trong từng tệp pooled/predictions. Khi tải ảnh, bác sĩ chọn mô hình V3. Các bản đồ nhiệt chỉ thuộc V3.
+Giữ result2.zip nguyên tệp ở gốc repository. V2 dùng Attention MIL, lấy trọng số và ngưỡng theo fold từ archive Kaggle. V2 chạy CPU song song với V3 (tự chọn GPU/CPU). Chỉ lưu ca mới khi cả hai nhánh thành công. Trong Quản lý mô hình, đặt riêng fold V2 và V3 theo cột fold trong từng tệp pooled/predictions. V3 mặc định dùng Attention MIL với trọng số phân tầng riêng. Bác sĩ có thể đổi mô hình V3 khi tải ảnh. Các bản đồ nhiệt chỉ thuộc V3.
 
 V2 so điểm với ngưỡng để phân biệt CDR 0 và CDR > 0. V3 chọn nhóm có xác suất lớn nhất độc lập với V2. Bất đồng khi chỉ một nhánh dự đoán CDR 0. Không gộp điểm, không dự báo bệnh trong tương lai. Chọn QR kèm kết quả AI để đưa tóm tắt cả hai nhánh vào mã.
 

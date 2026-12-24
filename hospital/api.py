@@ -294,7 +294,7 @@ def study(patient:int=Form(...),sample:int=Form(-1),net:int=Form(0),model:str=Fo
     with db() as c:
         s=c.execute('insert into studies(patient,author,sample,net,total,result) values(%s,%s,%s,%s,%s,%s) returning id',(patient,u['id'],sample,net,len(raw) or 1,Jsonb(result) if result else None)).fetchone()['id']
         if raw:c.cursor().executemany('insert into images values(%s,%s,%s)',[(s,i,b) for i,b in enumerate(raw+maps)])
-        log(c,u,'V2 Mean MIL + V3 '+model if raw else 'Mở mẫu 4 mức','MRI-'+str(s))
+        log(c,u,'V2 Attention MIL + V3 '+model if raw else 'Mở mẫu 4 mức','MRI-'+str(s))
         return s
 @app.get('/api/images/{study}/{idx}')
 def image(study:int,idx:int,u=Depends(doctor)):

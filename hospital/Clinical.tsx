@@ -49,10 +49,10 @@ export function Metrics({names,settings}){
  const models={...names,age:'Chỉ dùng tuổi (tham chiếu)'}
  const t=data[key]
  const pct=n=>(100*n).toFixed(1)+'%'
- return <><article><h2>V2 · Mean MIL · Sàng lọc CDR &gt; 0</h2>
+ return <><article><h2>V2 · Attention MIL · Sàng lọc CDR &gt; 0</h2>
  <p>OASIS-1 · 225 người · 5 fold · Ngưỡng riêng theo fold</p>
- <div className="dualBox"><b>Độ nhạy 82,72% · Độ đặc hiệu 64,58%</b>
- <span>Phát hiện 46/58 ca CDR 0,5 và 21/23 ca CDR ≥ 1. Cảnh báo nhầm 51/144 ca CDR 0.</span>
+ <div className="dualBox"><b>Độ nhạy 80,25% · Độ đặc hiệu 68,75%</b>
+ <span>Phát hiện 43/58 ca CDR 0,5 và 22/23 ca CDR ≥ 1. Cảnh báo nhầm 45/144 ca CDR 0.</span>
  <small>Kết quả Kaggle theo người. Ứng dụng phân tích từng chuỗi ảnh.</small></div></article>
  <article className="metrics">
   <div className="head"><h2>Result V3 · OASIS-1 · {t.n} người</h2>
